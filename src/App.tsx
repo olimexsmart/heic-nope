@@ -8,13 +8,19 @@ import { HeicFileInfo } from "./interfaces/HeicFileInfo";
 import FileTable from "./components/FileTable";
 import { IconButton } from "./components/IconButton";
 
+interface ConversionBundle {
+  input_path: string,
+  output_path: string,
+  quality: number
+}
 
 
 function App() {
   const [fileInfos, setFileInfos] = useState<HeicFileInfo[]>([]);
+  const [filePaths, setFilePaths] = useState<string[]>([]);
 
   async function pickFiles() {
-    const file = await open({
+    const temp: string[] | null = await open({
       multiple: true,
       directory: false,
       filters: [
@@ -24,9 +30,35 @@ function App() {
         }
       ]
     });
-    console.log(file);
-    let newFilesInfo: HeicFileInfo[] = await invoke("get_heic_file_infos", { paths: file })
-    setFileInfos((prev) => [...prev, ...newFilesInfo])
+    // Do somthing only is some files were selected
+    if (temp) {
+      console.log(temp);
+      setFilePaths((prev) => [...prev, ...temp])
+      let newFilesInfo: HeicFileInfo[] = await invoke("get_heic_file_infos", { paths: temp })
+      setFileInfos((prev) => [...prev, ...newFilesInfo])
+      console.log(newFilesInfo);
+
+    }
+  }
+
+  async function startConversion() {
+    let bundles = filePaths.map((x) => {
+      return {
+        input_path: x,
+        output_path: x + '.jepg',
+        quality: 30
+      } as ConversionBundle
+    })
+
+    console.log(bundles);
+    
+    console.log(await invoke("convert_image_task", { toConvert: bundles[0] }));
+
+  }
+
+  function clearSelection() {
+    setFileInfos([])
+    setFilePaths([])
   }
 
   return (
@@ -34,19 +66,19 @@ function App() {
       <div className="d-flex flex-row align-items-center pt-3 ps-3 gap-3">
         {/* Top buttons */}
         <IconButton variant="primary" text="Add files" icon="plus-circle" onClick={pickFiles} />
-        <IconButton variant="danger" text="Clear all" icon="dash-circle" onClick={() => setFileInfos([])} />
+        <IconButton variant="danger" text="Clear all" icon="dash-circle" onClick={clearSelection} />
       </div>
       {/* Table container */}
-      {fileInfos.length === 0 ? 
-      <div className="flex-grow-1 d-flex justify-content-center align-items-center">
-        <i className="bi bi-folder-plus placeholder-icon" onClick={pickFiles}></i>
-      </div>
+      {fileInfos.length === 0 ?
+        <div className="flex-grow-1 d-flex justify-content-center align-items-center">
+          <i className="bi bi-folder-plus placeholder-icon" onClick={pickFiles}></i>
+        </div>
         : <FileTable fileInfos={fileInfos} />}
       {/* Footer */}
       <div className="d-flex flex-row justify-content-between align-items-center">
         <AggregateInfoRow fileInfos={fileInfos} className="ms-3" />
-        <IconButton variant="success" text="Next" icon="arrow-right" 
-        onClick={() => setFileInfos([])} isDisabled={fileInfos.length === 0} className="m-3" />
+        <IconButton variant="success" text="Next" icon="arrow-right"
+          onClick={startConversion} isDisabled={fileInfos.length === 0} className="m-3" />
       </div>
     </div>
   );
