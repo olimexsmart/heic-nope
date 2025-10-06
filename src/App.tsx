@@ -1,12 +1,13 @@
 import "./App.css";
 import 'bootstrap-icons/font/bootstrap-icons.css';
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AggregateInfoRow } from "./components/AggregateInfoRow";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from '@tauri-apps/plugin-dialog';
 import { HeicFileInfo } from "./interfaces/HeicFileInfo";
 import FileTable from "./components/FileTable";
 import { IconButton } from "./components/IconButton";
+import { ConversionSettings, ConversionSettingsModal, OpenModalRef } from "./components/ConversionSettingsModal";
 
 interface ConversionBundle {
   input_path: string,
@@ -18,6 +19,7 @@ interface ConversionBundle {
 function App() {
   const [fileInfos, setFileInfos] = useState<HeicFileInfo[]>([]);
   const [filePaths, setFilePaths] = useState<string[]>([]);
+  const modalRef = useRef<OpenModalRef>(null)
 
   async function pickFiles() {
     const temp: string[] | null = await open({
@@ -45,21 +47,27 @@ function App() {
     let bundles = filePaths.map((x) => {
       return {
         input_path: x,
-        output_path: x + '.jepg',
+        output_path: x + '.jpeg', // TODO replace extension (do it in backend)
         quality: 30
       } as ConversionBundle
     })
 
     console.log(bundles);
-    
+
     console.log(await invoke("convert_image_task", { toConvert: bundles[0] }));
 
   }
 
   function clearSelection() {
     setFileInfos([])
-    setFilePaths([])
+    setFilePaths([]) // TODO remove one array and make backend return this association
   }
+
+  function settingsConfirmed(settings: ConversionSettings) {
+    console.log(settings);
+    
+  }
+
 
   return (
     <div className="d-flex flex-column vh-100 font-monospace">
@@ -78,8 +86,11 @@ function App() {
       <div className="d-flex flex-row justify-content-between align-items-center">
         <AggregateInfoRow fileInfos={fileInfos} className="ms-3" />
         <IconButton variant="success" text="Next" icon="arrow-right"
-          onClick={startConversion} isDisabled={fileInfos.length === 0} className="m-3" />
+          onClick={() => modalRef.current?.openModal()} isDisabled={fileInfos.length === 0} className="m-3" />
       </div>
+
+      <ConversionSettingsModal ref={modalRef} settingsConfirmed={settingsConfirmed}></ConversionSettingsModal>
+
     </div>
   );
 }
