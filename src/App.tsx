@@ -18,7 +18,6 @@ interface ConversionBundle {
 
 function App() {
   const [fileInfos, setFileInfos] = useState<HeicFileInfo[]>([]);
-  const [filePaths, setFilePaths] = useState<string[]>([]);
   const modalRef = useRef<OpenModalRef>(null)
 
   async function pickFiles() {
@@ -35,7 +34,6 @@ function App() {
     // Do somthing only is some files were selected
     if (temp) {
       console.log(temp);
-      setFilePaths((prev) => [...prev, ...temp])
       let newFilesInfo: HeicFileInfo[] = await invoke("get_heic_file_infos", { paths: temp })
       setFileInfos((prev) => [...prev, ...newFilesInfo])
       console.log(newFilesInfo);
@@ -44,10 +42,10 @@ function App() {
   }
 
   async function startConversion() {
-    let bundles = filePaths.map((x) => {
+    let bundles = fileInfos.map((hfi) => {
       return {
-        input_path: x,
-        output_path: x + '.jpeg', // TODO replace extension (do it in backend)
+        input_path: hfi.full_path,
+        output_path: hfi.full_path + '.jpeg', // TODO replace extension (do it in backend)
         quality: 30
       } as ConversionBundle
     })
@@ -60,7 +58,6 @@ function App() {
 
   function clearSelection() {
     setFileInfos([])
-    setFilePaths([]) // TODO remove one array and make backend return this association
   }
 
   function settingsConfirmed(settings: ConversionSettings) {

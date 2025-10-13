@@ -1,5 +1,7 @@
 import { Modal } from "bootstrap";
-import React, { useImperativeHandle, useState } from "react";
+import React, { useEffect, useImperativeHandle, useState } from "react";
+import { open } from '@tauri-apps/plugin-dialog';
+import { invoke } from "@tauri-apps/api/core";
 
 export interface OpenModalRef {
   openModal: () => void
@@ -22,6 +24,17 @@ export const ConversionSettingsModal = (onSettingsConfirmed: ConversionSettingsC
   const [nJobs, setNJobs] = useState<number>(4);
   const [maxJobs, setMaxJobs] = useState<number>(8);
 
+  useEffect(() => {
+    // define an async function inside the effect
+    const fetchCpus = async () => {
+      const cpus = await invoke<number>("get_n_cpus", {});
+      setMaxJobs(cpus);
+      console.log(cpus);
+    };
+
+    fetchCpus(); // then call it
+  }, []);
+
   useImperativeHandle(onSettingsConfirmed.ref, () => ({
     openModal() {
       // TODO get N cores from backend to get max job number
@@ -34,18 +47,36 @@ export const ConversionSettingsModal = (onSettingsConfirmed: ConversionSettingsC
     }
   }))
 
+  async function selectOutputDirectory() {
+    const temp: string | null = await open({
+      multiple: false,
+      directory: true,
+    });
+    setOutputDir(temp)
+  }
+
   return (
     <div className="modal fade" id="exampleModal" tabIndex={-1} aria-labelledby="exampleModalLabel" aria-hidden="true">
       <div className="modal-dialog">
         <div className="modal-content">
           <div className="modal-header">
-            <h1 className="modal-title fs-5" id="exampleModalLabel">Modal title</h1>
+            <h1 className="modal-title fs-5" id="exampleModalLabel">Settings</h1>
             <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div className="modal-body">
-
+            {/* OUTPUT DIRECTORY */}
+            <label className="form-label" htmlFor="checkDefault">
+              Output directory
+              {
+                outputDir !== null && outputDir.length !== 0 &&
+                <i className="bi bi-check2 ms-3"></i>
+              }
+              {
+                outputDir !== null && outputDir.length === 0 &&
+                <i className="bi bi-x ms-3"></i>
+              }
+            </label>
             <div className="row d-flex">
-              <label className="form-label" htmlFor="checkDefault">Output directory</label>
               <div className="input-group mb-3">
                 <div className="input-group-text">
                   <input className="form-check-input mt-0 me-1" type="checkbox" id="checkDefault"
@@ -55,33 +86,24 @@ export const ConversionSettingsModal = (onSettingsConfirmed: ConversionSettingsC
                     Same as input
                   </label>
                 </div>
-                <button className="btn btn-primary" type="button" disabled={outputDir === null}>Select directory</button>
+                <button className="btn btn-primary" type="button" disabled={outputDir === null}
+                  onClick={selectOutputDirectory}>Select directory</button>
               </div>
-              {
-                outputDir !== null && outputDir.length !== 0 &&
-                <i className="bi bi-check2"></i>
-              }
-              {
-                outputDir !== null && outputDir.length === 0 &&
-                <i className="bi bi-x"></i>
-              }
             </div>
-
-
-
+            {/* QUALITY */}
+            {/* TODO display the selected number */}
             <label htmlFor="qualityRange" className="form-label">Quality (100 is best quality)</label>
             <input type="range" className="form-range" min="0" max="100" step={1} id="qualityRange"
               value={quality} onChange={(e) => setQuality(Number(e.target.value))}></input>
-
+            {/* CONCURRENT JOBS */}
             <label htmlFor="jobsRange" className="form-label">Concurrent Jobs</label>
             <input type="range" className="form-range" min="1" max={maxJobs} step={1} id="jobsRange"
               value={nJobs} onChange={(e) => setNJobs(Number(e.target.value))}></input>
-
-
           </div>
           <div className="modal-footer">
             {/* <button type="button" className="btn btn-secondary" data-bs-dismiss="modal">Close</button> */}
             <button type="button" className="btn btn-primary"
+              disabled={outputDir !== null && outputDir.length === 0}
               onClick={() => onSettingsConfirmed.settingsConfirmed({
                 quality: quality,
                 nJobs: nJobs,

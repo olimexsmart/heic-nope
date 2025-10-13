@@ -7,6 +7,7 @@ use tauri::async_runtime;
 
 #[derive(serde::Serialize)]
 pub struct HeicFileInfo {
+    pub full_path: String,
     pub name: String,
     pub size_bytes: u64,
     pub resolution: (u32, u32),
@@ -41,8 +42,9 @@ fn get_heic_file_infos(paths: Vec<String>) -> Vec<HeicFileInfo> {
         };
 
         infos.push(HeicFileInfo {
-            name,
-            size_bytes,
+            full_path: path_str,
+            name: name,
+            size_bytes: size_bytes,
             resolution: resolution,
         });
     }
@@ -102,6 +104,12 @@ async fn convert_image_task(to_convert: ConversionBundle) -> Result<String, Stri
     result.map_err(|e| e.to_string())
 }
 
+
+#[tauri::command]
+async fn get_n_cpus() -> usize {
+  num_cpus::get_physical()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -109,7 +117,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             get_heic_file_infos,
-            convert_image_task
+            convert_image_task,
+            get_n_cpus
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
