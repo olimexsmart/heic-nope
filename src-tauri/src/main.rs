@@ -2,5 +2,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    heic_jpeg_conversion_tool_lib::run()
+    println!("prima");
+    heic_jpeg_conversion_tool_lib::run();
 }

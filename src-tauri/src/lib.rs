@@ -4,6 +4,7 @@ use std::fs;
 use std::fs::File;
 use std::path::Path;
 use tauri::async_runtime;
+use futures::stream::{self, StreamExt}; 
 
 #[derive(serde::Serialize)]
 pub struct HeicFileInfo {
@@ -29,10 +30,6 @@ fn get_heic_file_infos(paths: Vec<String>) -> Vec<HeicFileInfo> {
         let size_bytes = fs::metadata(path).unwrap().len();
         // Open HEIC and get resolution
         let ctx = HeifContext::read_from_file(&path_str);
-        // let handle = ctx.unwrap().primary_image_handle();
-        // let width = handle.width();
-        // let height = handle.height();
-
         let resolution = match ctx {
             Ok(c) => match c.primary_image_handle() {
                 Ok(h) => (h.width(), h.height()),
@@ -53,24 +50,44 @@ fn get_heic_file_infos(paths: Vec<String>) -> Vec<HeicFileInfo> {
 }
 
 #[derive(serde::Deserialize)]
-pub struct ConversionBundle {
+pub struct ConversionPair {
     pub input_path: String,
     pub output_path: String,
+}
+
+#[derive(serde::Deserialize)]
+pub struct ConversionBundle {
+    pub file_names: Vec<ConversionPair>,
     pub quality: u32,
+    pub n_jobs: usize,
+}
+
+#[derive(Serialize)]
+struct ProgressUpdate {
+    file: String,
+    success: bool,
+    message: String,
+    completed: usize,
+    total: usize,
 }
 
 #[tauri::command]
-async fn convert_image_task(to_convert: ConversionBundle) -> Result<String, String> {
-    print!("bomber");
-    let result = async_runtime::spawn_blocking(
-        move || -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
-            let ctx = HeifContext::read_from_file(&to_convert.input_path)?;
+pub async fn convert_image_task(app_handle: AppHandle, to_convert: ConversionBundle) -> Result<String, String> {
+    let total = to_convert.file_names.len();
+    let quality = to_convert.quality.clamp(1, 100) as u8;
+    let n_jobs = to_convert.n_jobs.max(1);
+    let mut completed = 0usize;
+
+    let results = stream::iter(to_convert.file_names.into_iter().map(move |pair| {
+        let app = app_handle.clone();
+        let q = quality;
+        async_runtime::spawn_blocking(move || -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+            let ctx = HeifContext::read_from_file(&pair.input_path)?;
             let handle = ctx.primary_image_handle()?;
 
             let lib_heif = LibHeif::new();
             let image = lib_heif.decode(&handle, ColorSpace::Rgb(RgbChroma::Rgb), None)?;
 
-            // Extract interleaved RGB pixel data
             let planes = image.planes();
             let interleaved = planes
                 .interleaved
@@ -79,31 +96,63 @@ async fn convert_image_task(to_convert: ConversionBundle) -> Result<String, Stri
 
             let width = interleaved.width as u32;
             let height = interleaved.height as u32;
-            let data: Vec<u8> = interleaved.data.to_vec();
+            let data = interleaved.data.to_vec();
 
-            // Create ImageBuffer
             let buffer: RgbImage = ImageBuffer::from_raw(width, height, data)
                 .ok_or("Failed to convert raw interleaved data into ImageBuffer")?;
 
-            // Save as JPEG
-            let file = File::create(&to_convert.output_path)?;
-            let quality = to_convert.quality.clamp(1, 100) as u8;
-            image::codecs::jpeg::JpegEncoder::new_with_quality(file, quality)
+            let file = File::create(&pair.output_path)?;
+            image::codecs::jpeg::JpegEncoder::new_with_quality(file, q)
                 .encode_image(&buffer)?;
 
-            Ok(format!(
-                "✅ Converted {} → {}",
-                to_convert.input_path, to_convert.output_path
-            ))
-        },
-    )
-    .await
-    .map_err(|e| e.to_string())?; // Join error from spawn_blocking
+            Ok(format!("✅ Converted {} → {}", pair.input_path, pair.output_path))
+        })
+        .then(move |res| {
+            // Send event for progress
+            async move {
+                let (success, msg) = match res {
+                    Ok(Ok(msg)) => (true, msg),
+                    Ok(Err(e)) => (false, format!("❌ {}", e)),
+                    Err(e) => (false, format!("❌ Join error: {}", e)),
+                };
 
-    // Map inner result error to string for Tauri
-    result.map_err(|e| e.to_string())
+                // Emit progress event
+                let _ = app.emit_all(
+                    "conversion-progress",
+                    ProgressUpdate {
+                        file: pair.input_path.clone(),
+                        success,
+                        message: msg.clone(),
+                        completed: 0, // we’ll update later
+                        total: 0,
+                    },
+                );
+
+                (success, msg)
+            }
+        })
+    }))
+    .buffer_unordered(n_jobs)
+    .collect::<Vec<_>>()
+    .await;
+
+    // Send final completion event
+    for (i, (_success, msg)) in results.iter().enumerate() {
+        completed += 1;
+        let _ = app_handle.emit_all(
+            "conversion-progress",
+            ProgressUpdate {
+                file: format!("{} of {}", completed, total),
+                success: true,
+                message: msg.clone(),
+                completed,
+                total,
+            },
+        );
+    }
+
+    Ok(format!("✅ Completed conversion of {} files", total))
 }
-
 
 #[tauri::command]
 async fn get_n_cpus() -> usize {

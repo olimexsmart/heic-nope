@@ -25,20 +25,17 @@ export const ConversionSettingsModal = (onSettingsConfirmed: ConversionSettingsC
   const [maxJobs, setMaxJobs] = useState<number>(8);
 
   useEffect(() => {
-    // define an async function inside the effect
     const fetchCpus = async () => {
       const cpus = await invoke<number>("get_n_cpus", {});
       setMaxJobs(cpus);
       console.log(cpus);
     };
 
-    fetchCpus(); // then call it
+    fetchCpus(); 
   }, []);
 
   useImperativeHandle(onSettingsConfirmed.ref, () => ({
     openModal() {
-      // TODO get N cores from backend to get max job number
-
       // Bootstrap 5 JS API
       const modalElement = document.getElementById("exampleModal");
       if (!modalElement) return;

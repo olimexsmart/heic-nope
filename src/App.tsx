@@ -4,15 +4,21 @@ import { useRef, useState } from "react";
 import { AggregateInfoRow } from "./components/AggregateInfoRow";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from '@tauri-apps/plugin-dialog';
+import { dirname, join } from "@tauri-apps/api/path";
 import { HeicFileInfo } from "./interfaces/HeicFileInfo";
 import FileTable from "./components/FileTable";
 import { IconButton } from "./components/IconButton";
 import { ConversionSettings, ConversionSettingsModal, OpenModalRef } from "./components/ConversionSettingsModal";
 
-interface ConversionBundle {
+interface ConversionPair {
   input_path: string,
   output_path: string,
-  quality: number
+}
+
+interface ConversionBundle {
+  file_names: ConversionPair[],
+  quality: number,
+  n_jobs: number
 }
 
 
@@ -27,7 +33,7 @@ function App() {
       filters: [
         {
           name: 'Only HEIC',
-          extensions: ['heic']
+          extensions: ['heic', 'HEIC']
         }
       ]
     });
@@ -41,28 +47,37 @@ function App() {
     }
   }
 
-  async function startConversion() {
-    let bundles = fileInfos.map((hfi) => {
-      return {
-        input_path: hfi.full_path,
-        output_path: hfi.full_path + '.jpeg', // TODO replace extension (do it in backend)
-        quality: 30
-      } as ConversionBundle
-    })
-
-    console.log(bundles);
-
-    console.log(await invoke("convert_image_task", { toConvert: bundles[0] }));
-
-  }
-
   function clearSelection() {
     setFileInfos([])
   }
 
-  function settingsConfirmed(settings: ConversionSettings) {
+  async function settingsConfirmed(settings: ConversionSettings) {
     console.log(settings);
-    
+
+    const fileNames = await Promise.all(fileInfos.map(async (hfi) => {
+      const newExt = '.jpg';
+      const fullName = hfi.name.replace(/\.[^.]+$/, newExt);
+      const outFullPath = settings.outputDir
+        ? await join(settings.outputDir, fullName)
+        : await join(await dirname(hfi.full_path), fullName);
+      
+        return {
+          input_path: hfi.full_path,
+          output_path: outFullPath
+        } as ConversionPair
+
+      }))
+      
+      const cb = {
+        file_names: fileNames,
+        n_jobs: settings.nJobs,
+        quality: settings.quality
+      } as ConversionBundle
+
+
+    console.log(cb);
+
+    console.log(await invoke("convert_image_task", { toConvert: cb }));
   }
 
 
