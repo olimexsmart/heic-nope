@@ -3,6 +3,7 @@ import 'bootstrap-icons/font/bootstrap-icons.css';
 import { useRef, useState } from "react";
 import { AggregateInfoRow } from "./components/AggregateInfoRow";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import { dirname, join } from "@tauri-apps/api/path";
 import { HeicFileInfo } from "./interfaces/HeicFileInfo";
@@ -60,22 +61,29 @@ function App() {
       const outFullPath = settings.outputDir
         ? await join(settings.outputDir, fullName)
         : await join(await dirname(hfi.full_path), fullName);
-      
-        return {
-          input_path: hfi.full_path,
-          output_path: outFullPath
-        } as ConversionPair
 
-      }))
-      
-      const cb = {
-        file_names: fileNames,
-        n_jobs: settings.nJobs,
-        quality: settings.quality
-      } as ConversionBundle
+      return {
+        input_path: hfi.full_path,
+        output_path: outFullPath
+      } as ConversionPair
+
+    }))
+
+    const cb = {
+      file_names: fileNames,
+      n_jobs: settings.nJobs,
+      quality: settings.quality
+    } as ConversionBundle
 
 
     console.log(cb);
+
+    listen('conversion-progress', (event) => {
+      // const { file, success, message, completed, total } = event.payload;
+      // console.log(`[${completed}/${total}] ${message}`);
+      // update progress bar or display status in your UI
+      console.log(event);
+    });
 
     console.log(await invoke("convert_image_task", { toConvert: cb }));
   }

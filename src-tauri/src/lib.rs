@@ -1,12 +1,13 @@
 use image::{ImageBuffer, RgbImage};
 use libheif_rs::{ColorSpace, HeifContext, LibHeif, RgbChroma};
+use serde::{Serialize, Deserialize};
 use std::fs;
 use std::fs::File;
 use std::path::Path;
-use tauri::async_runtime;
-use futures::stream::{self, StreamExt}; 
+use tauri::{AppHandle, Emitter, async_runtime};
+use futures::{FutureExt, stream::{self, StreamExt}}; 
 
-#[derive(serde::Serialize)]
+#[derive(Serialize)]
 pub struct HeicFileInfo {
     pub full_path: String,
     pub name: String,
@@ -49,20 +50,20 @@ fn get_heic_file_infos(paths: Vec<String>) -> Vec<HeicFileInfo> {
     infos
 }
 
-#[derive(serde::Deserialize)]
+#[derive(Deserialize)]
 pub struct ConversionPair {
     pub input_path: String,
     pub output_path: String,
 }
 
-#[derive(serde::Deserialize)]
+#[derive(Deserialize)]
 pub struct ConversionBundle {
     pub file_names: Vec<ConversionPair>,
     pub quality: u32,
     pub n_jobs: usize,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 struct ProgressUpdate {
     file: String,
     success: bool,
@@ -72,15 +73,17 @@ struct ProgressUpdate {
 }
 
 #[tauri::command]
-pub async fn convert_image_task(app_handle: AppHandle, to_convert: ConversionBundle) -> Result<String, String> {
+async fn convert_image_task(app_handle: AppHandle, to_convert: ConversionBundle) -> Result<String, String> {
     let total = to_convert.file_names.len();
     let quality = to_convert.quality.clamp(1, 100) as u8;
     let n_jobs = to_convert.n_jobs.max(1);
+    let app_for_final = app_handle.clone();
     let mut completed = 0usize;
-
+    
     let results = stream::iter(to_convert.file_names.into_iter().map(move |pair| {
         let app = app_handle.clone();
         let q = quality;
+        let input_path = pair.input_path.clone();
         async_runtime::spawn_blocking(move || -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
             let ctx = HeifContext::read_from_file(&pair.input_path)?;
             let handle = ctx.primary_image_handle()?;
@@ -117,10 +120,10 @@ pub async fn convert_image_task(app_handle: AppHandle, to_convert: ConversionBun
                 };
 
                 // Emit progress event
-                let _ = app.emit_all(
+                let _ = app.emit(
                     "conversion-progress",
                     ProgressUpdate {
-                        file: pair.input_path.clone(),
+                        file: input_path,
                         success,
                         message: msg.clone(),
                         completed: 0, // we’ll update later
@@ -137,9 +140,9 @@ pub async fn convert_image_task(app_handle: AppHandle, to_convert: ConversionBun
     .await;
 
     // Send final completion event
-    for (i, (_success, msg)) in results.iter().enumerate() {
+    for (_i, (_success, msg)) in results.iter().enumerate() {
         completed += 1;
-        let _ = app_handle.emit_all(
+        let _ = app_for_final.emit(
             "conversion-progress",
             ProgressUpdate {
                 file: format!("{} of {}", completed, total),

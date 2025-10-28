@@ -21,7 +21,7 @@ export interface ConversionSettingsConfirm {
 export const ConversionSettingsModal = (onSettingsConfirmed: ConversionSettingsConfirm) => {
   const [outputDir, setOutputDir] = useState<string | null>(null);
   const [quality, setQuality] = useState<number>(75);
-  const [nJobs, setNJobs] = useState<number>(4);
+  const [nJobs, setNJobs] = useState<number>(6);
   const [maxJobs, setMaxJobs] = useState<number>(8);
 
   useEffect(() => {
