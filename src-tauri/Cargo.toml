@@ -2,7 +2,7 @@
 name = "heic-jpeg-conversion-tool"
 version = "0.1.0"
 description = "A Tauri App"
-authors = ["you"]
+authors = ["Luca Olivieri"]
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -29,6 +29,5 @@ num_cpus = "1.17.0"
 futures = "0.3.31"
 
 [package.metadata.vcpkg]
-git = "https://github.com/microsoft/vcpkg"
-rev = "master"
-dependencies = ["libheif:x64-windows-static-md"]
+dependencies = ["libheif"]
+
