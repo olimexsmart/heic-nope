@@ -1,7 +1,8 @@
 use image::{ImageBuffer, RgbImage};
 use libheif_rs::{ColorSpace, HeifContext, LibHeif, RgbChroma};
 use serde::{Serialize, Deserialize};
-use std::fs;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::{fs, sync::Arc};
 use std::fs::File;
 use std::path::Path;
 use tauri::{AppHandle, Emitter, async_runtime};
@@ -77,13 +78,17 @@ async fn convert_image_task(app_handle: AppHandle, to_convert: ConversionBundle)
     let total = to_convert.file_names.len();
     let quality = to_convert.quality.clamp(1, 100) as u8;
     let n_jobs = to_convert.n_jobs.max(1);
-    let app_for_final = app_handle.clone();
-    let mut completed = 0usize;
     
-    let results = stream::iter(to_convert.file_names.into_iter().map(move |pair| {
+    let completed = Arc::new(AtomicUsize::new(0));
+    let mut success_count = 0usize;
+    let mut errors = Vec::new();
+    
+    let mut stream = stream::iter(to_convert.file_names.into_iter().map(move |pair| {
         let app = app_handle.clone();
         let q = quality;
         let input_path = pair.input_path.clone();
+        let completed = completed.clone();
+        
         async_runtime::spawn_blocking(move || -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
             let ctx = HeifContext::read_from_file(&pair.input_path)?;
             let handle = ctx.primary_image_handle()?;
@@ -108,53 +113,45 @@ async fn convert_image_task(app_handle: AppHandle, to_convert: ConversionBundle)
             image::codecs::jpeg::JpegEncoder::new_with_quality(file, q)
                 .encode_image(&buffer)?;
 
-            Ok(format!("✅ Converted {} → {}", pair.input_path, pair.output_path))
+            Ok(format!("Converted {} → {}", pair.input_path, pair.output_path))
         })
-        .then(move |res| {
-            // Send event for progress
-            async move {
-                let (success, msg) = match res {
-                    Ok(Ok(msg)) => (true, msg),
-                    Ok(Err(e)) => (false, format!("❌ {}", e)),
-                    Err(e) => (false, format!("❌ Join error: {}", e)),
-                };
+        .then(move |res| async move {
+            let current = completed.fetch_add(1, Ordering::SeqCst) + 1;
+            let (success, msg) = match res {
+                Ok(Ok(msg)) => (true, msg),
+                Ok(Err(e)) => (false, format!("{}: {}", input_path, e)),
+                Err(e) => (false, format!("{}: Join error: {}", input_path, e)),
+            };
 
-                // Emit progress event
-                let _ = app.emit(
-                    "conversion-progress",
-                    ProgressUpdate {
-                        file: input_path,
-                        success,
-                        message: msg.clone(),
-                        completed: 0, // we’ll update later
-                        total: 0,
-                    },
-                );
+            let _ = app.emit(
+                "conversion-progress",
+                ProgressUpdate {
+                    file: input_path,
+                    success,
+                    message: msg.clone(),
+                    completed: current,
+                    total,
+                },
+            );
 
-                (success, msg)
-            }
+            (success, msg)
         })
     }))
-    .buffer_unordered(n_jobs)
-    .collect::<Vec<_>>()
-    .await;
+    .buffer_unordered(n_jobs);
 
-    // Send final completion event
-    for (_i, (_success, msg)) in results.iter().enumerate() {
-        completed += 1;
-        let _ = app_for_final.emit(
-            "conversion-progress",
-            ProgressUpdate {
-                file: format!("{} of {}", completed, total),
-                success: true,
-                message: msg.clone(),
-                completed,
-                total,
-            },
-        );
+    while let Some((success, msg)) = stream.next().await {
+        if success {
+            success_count += 1;
+        } else {
+            errors.push(msg);
+        }
     }
 
-    Ok(format!("✅ Completed conversion of {} files", total))
+    if errors.is_empty() {
+        Ok(format!("Successfully converted all {} files", total))
+    } else {
+        Ok(format!("Converted {}/{} files. {} failed", success_count, total, errors.len()))
+    }
 }
 
 #[tauri::command]

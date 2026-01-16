@@ -22,6 +22,14 @@ interface ConversionBundle {
   n_jobs: number
 }
 
+interface ProgressUpdate {
+  file: string,
+  success: boolean,
+  message: string,
+  completed: number,
+  total: number
+}
+
 
 function App() {
   const [fileInfos, setFileInfos] = useState<HeicFileInfo[]>([]);
@@ -78,11 +86,10 @@ function App() {
 
     console.log(cb);
 
-    listen('conversion-progress', (event) => {
-      // const { file, success, message, completed, total } = event.payload;
-      // console.log(`[${completed}/${total}] ${message}`);
+    listen<ProgressUpdate>('conversion-progress', (event) => {
+      const { file, success, message, completed, total } = event.payload;
+      console.log(`[${completed}/${total}] ${message}`);
       // update progress bar or display status in your UI
-      console.log(event);
     });
 
     console.log(await invoke("convert_image_task", { toConvert: cb }));

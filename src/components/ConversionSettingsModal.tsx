@@ -89,11 +89,11 @@ export const ConversionSettingsModal = (onSettingsConfirmed: ConversionSettingsC
             </div>
             {/* QUALITY */}
             {/* TODO display the selected number */}
-            <label htmlFor="qualityRange" className="form-label">Quality (100 is best quality)</label>
-            <input type="range" className="form-range" min="0" max="100" step={1} id="qualityRange"
+            <label htmlFor="qualityRange" className="form-label">Quality {quality}% (100% is best quality)</label>
+            <input type="range" className="form-range" min="0" max="100" step={5} id="qualityRange"
               value={quality} onChange={(e) => setQuality(Number(e.target.value))}></input>
             {/* CONCURRENT JOBS */}
-            <label htmlFor="jobsRange" className="form-label">Concurrent Jobs</label>
+            <label htmlFor="jobsRange" className="form-label">Concurrent Jobs: {nJobs} ({maxJobs} is max)</label>
             <input type="range" className="form-range" min="1" max={maxJobs} step={1} id="jobsRange"
               value={nJobs} onChange={(e) => setNJobs(Number(e.target.value))}></input>
           </div>
