@@ -1,6 +1,6 @@
 import "./App.css";
 import 'bootstrap-icons/font/bootstrap-icons.css';
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { AggregateInfoRow } from "./components/AggregateInfoRow";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from '@tauri-apps/api/event';
@@ -9,7 +9,9 @@ import { dirname, join } from "@tauri-apps/api/path";
 import { HeicFileInfo } from "./interfaces/HeicFileInfo";
 import FileTable from "./components/FileTable";
 import { IconButton } from "./components/IconButton";
-import { ConversionSettings, ConversionSettingsModal, OpenModalRef } from "./components/ConversionSettingsModal";
+import { ConversionSettingsModal } from "./components/ConversionSettingsModal";
+import { ConversionSettings } from "./interfaces/ConversionSettings";
+import { ConversionStatus } from "./interfaces/ConversionStatus";
 
 interface ConversionPair {
   input_path: string,
@@ -23,17 +25,14 @@ interface ConversionBundle {
 }
 
 interface ProgressUpdate {
-  file: string,
-  success: boolean,
-  message: string,
-  completed: number,
-  total: number
+  filename: string,
+  status: ConversionStatus
 }
-
 
 function App() {
   const [fileInfos, setFileInfos] = useState<HeicFileInfo[]>([]);
-  const modalRef = useRef<OpenModalRef>(null)
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [fileStatuses, setFileStatuses] = useState<Map<string, ConversionStatus>>(new Map());
 
   async function pickFiles() {
     const temp: string[] | null = await open({
@@ -46,13 +45,16 @@ function App() {
         }
       ]
     });
-    // Do somthing only is some files were selected
+    // Do something only is some files were selected
     if (temp) {
-      console.log(temp);
       let newFilesInfo: HeicFileInfo[] = await invoke("get_heic_file_infos", { paths: temp })
       setFileInfos((prev) => [...prev, ...newFilesInfo])
-      console.log(newFilesInfo);
-
+      // Init file status
+      const fs: Map<string, ConversionStatus> = new Map()
+      for (const f of fileInfos) {
+        fs.set(f.full_path, 'idle')
+      }
+      setFileStatuses(fs)
     }
   }
 
@@ -61,7 +63,7 @@ function App() {
   }
 
   async function settingsConfirmed(settings: ConversionSettings) {
-    console.log(settings);
+    setIsModalOpen(false); // Close modal
 
     const fileNames = await Promise.all(fileInfos.map(async (hfi) => {
       const newExt = '.jpg';
@@ -84,12 +86,10 @@ function App() {
     } as ConversionBundle
 
 
-    console.log(cb);
-
     listen<ProgressUpdate>('conversion-progress', (event) => {
-      const { file, success, message, completed, total } = event.payload;
-      console.log(`[${completed}/${total}] ${message}`);
-      // update progress bar or display status in your UI
+      const { filename, status } = event.payload;
+      console.log(`${filename}: ${status}`);
+      setFileStatuses(prev => new Map(prev).set(filename, status));
     });
 
     console.log(await invoke("convert_image_task", { toConvert: cb }));
@@ -108,18 +108,30 @@ function App() {
         <div className="flex-grow-1 d-flex justify-content-center align-items-center">
           <i className="bi bi-folder-plus placeholder-icon" onClick={pickFiles}></i>
         </div>
-        : <FileTable fileInfos={fileInfos} />}
+        : <FileTable fileInfos={fileInfos} fileStatuses={fileStatuses} />}
       {/* Footer */}
       <div className="d-flex flex-row justify-content-between align-items-center">
         <AggregateInfoRow fileInfos={fileInfos} className="ms-3" />
-        <IconButton variant="success" text="Next" icon="arrow-right"
-          onClick={() => modalRef.current?.openModal()} isDisabled={fileInfos.length === 0} className="m-3" />
+        <IconButton
+          variant="success"
+          text="Next"
+          icon="arrow-right"
+          onClick={() => setIsModalOpen(true)}
+          isDisabled={fileInfos.length === 0}
+          className="m-3"
+        />
       </div>
 
-      <ConversionSettingsModal ref={modalRef} settingsConfirmed={settingsConfirmed}></ConversionSettingsModal>
+      <ConversionSettingsModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onSettingsConfirmed={settingsConfirmed}
+      />
 
     </div>
   );
 }
 
 export default App;
+
+

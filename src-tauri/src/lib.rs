@@ -1,12 +1,10 @@
+use futures::stream::{self, StreamExt};
 use image::{ImageBuffer, RgbImage};
 use libheif_rs::{ColorSpace, HeifContext, LibHeif, RgbChroma};
-use serde::{Serialize, Deserialize};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::{fs, sync::Arc};
-use std::fs::File;
+use serde::{Deserialize, Serialize};
+use std::fs::{self, File};
 use std::path::Path;
-use tauri::{AppHandle, Emitter, async_runtime};
-use futures::{FutureExt, stream::{self, StreamExt}}; 
+use tauri::{async_runtime, AppHandle, Emitter};
 
 #[derive(Serialize)]
 pub struct HeicFileInfo {
@@ -64,99 +62,117 @@ pub struct ConversionBundle {
     pub n_jobs: usize,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum ConversionStatus {
+    Started,
+    Completed,
+    Error,
+}
+
+#[derive(Clone, Serialize)]
 struct ProgressUpdate {
-    file: String,
-    success: bool,
-    message: String,
-    completed: usize,
-    total: usize,
+    filename: String,
+    status: ConversionStatus,
 }
 
 #[tauri::command]
-async fn convert_image_task(app_handle: AppHandle, to_convert: ConversionBundle) -> Result<String, String> {
+async fn convert_image_task(
+    app_handle: AppHandle,
+    to_convert: ConversionBundle,
+) -> Result<String, String> {
     let total = to_convert.file_names.len();
     let quality = to_convert.quality.clamp(1, 100) as u8;
     let n_jobs = to_convert.n_jobs.max(1);
-    
-    let completed = Arc::new(AtomicUsize::new(0));
+
     let mut success_count = 0usize;
-    let mut errors = Vec::new();
-    
+    let mut error_count = 0usize;
+
     let mut stream = stream::iter(to_convert.file_names.into_iter().map(move |pair| {
         let app = app_handle.clone();
         let q = quality;
-        let input_path = pair.input_path.clone();
-        let completed = completed.clone();
-        
-        async_runtime::spawn_blocking(move || -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
-            let ctx = HeifContext::read_from_file(&pair.input_path)?;
-            let handle = ctx.primary_image_handle()?;
+        let input_filename = pair.input_path.clone();
 
-            let lib_heif = LibHeif::new();
-            let image = lib_heif.decode(&handle, ColorSpace::Rgb(RgbChroma::Rgb), None)?;
+        async move {
+            // Emit "started" status
+            let _ = app.emit(
+                "conversion-progress",
+                ProgressUpdate {
+                    filename: input_filename.clone(),
+                    status: ConversionStatus::Started,
+                },
+            );
 
-            let planes = image.planes();
-            let interleaved = planes
-                .interleaved
-                .as_ref()
-                .ok_or("Expected interleaved RGB data, but found none")?;
+            let result = async_runtime::spawn_blocking(
+                move || -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+                    let ctx = HeifContext::read_from_file(&pair.input_path)?;
+                    let handle = ctx.primary_image_handle()?;
 
-            let width = interleaved.width as u32;
-            let height = interleaved.height as u32;
-            let data = interleaved.data.to_vec();
+                    let lib_heif = LibHeif::new();
+                    let image = lib_heif.decode(&handle, ColorSpace::Rgb(RgbChroma::Rgb), None)?;
 
-            let buffer: RgbImage = ImageBuffer::from_raw(width, height, data)
-                .ok_or("Failed to convert raw interleaved data into ImageBuffer")?;
+                    let planes = image.planes();
+                    let interleaved = planes
+                        .interleaved
+                        .as_ref()
+                        .ok_or("Expected interleaved RGB data, but found none")?;
 
-            let file = File::create(&pair.output_path)?;
-            image::codecs::jpeg::JpegEncoder::new_with_quality(file, q)
-                .encode_image(&buffer)?;
+                    let width = interleaved.width as u32;
+                    let height = interleaved.height as u32;
+                    let data = interleaved.data.to_vec();
 
-            Ok(format!("Converted {} → {}", pair.input_path, pair.output_path))
-        })
-        .then(move |res| async move {
-            let current = completed.fetch_add(1, Ordering::SeqCst) + 1;
-            let (success, msg) = match res {
-                Ok(Ok(msg)) => (true, msg),
-                Ok(Err(e)) => (false, format!("{}: {}", input_path, e)),
-                Err(e) => (false, format!("{}: Join error: {}", input_path, e)),
+                    let buffer: RgbImage = ImageBuffer::from_raw(width, height, data)
+                        .ok_or("Failed to convert raw interleaved data into ImageBuffer")?;
+
+                    let file = File::create(&pair.output_path)?;
+                    image::codecs::jpeg::JpegEncoder::new_with_quality(file, q)
+                        .encode_image(&buffer)?;
+
+                    Ok(())
+                },
+            )
+            .await;
+
+            // Emit final status (completed or error)
+            let status = match result {
+                Ok(Ok(())) => ConversionStatus::Completed,
+                Ok(Err(_)) | Err(_) => ConversionStatus::Error,
             };
 
             let _ = app.emit(
                 "conversion-progress",
                 ProgressUpdate {
-                    file: input_path,
-                    success,
-                    message: msg.clone(),
-                    completed: current,
-                    total,
+                    filename: input_filename.clone(),
+                    status: status.clone(),
                 },
             );
 
-            (success, msg)
-        })
+            (input_filename, status)
+        }
     }))
     .buffer_unordered(n_jobs);
 
-    while let Some((success, msg)) = stream.next().await {
-        if success {
-            success_count += 1;
-        } else {
-            errors.push(msg);
+    while let Some((_filename, status)) = stream.next().await {
+        match status {
+            ConversionStatus::Completed => success_count += 1,
+            ConversionStatus::Error => error_count += 1,
+            _ => {}
         }
     }
 
-    if errors.is_empty() {
+    if error_count == 0 {
         Ok(format!("Successfully converted all {} files", total))
     } else {
-        Ok(format!("Converted {}/{} files. {} failed", success_count, total, errors.len()))
+        Ok(format!(
+            "Converted {}/{} files. {} failed",
+            success_count, total, error_count
+        ))
     }
 }
 
 #[tauri::command]
 async fn get_n_cpus() -> usize {
-  num_cpus::get_physical()
+    num_cpus::get_physical()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

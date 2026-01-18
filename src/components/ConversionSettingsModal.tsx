@@ -1,24 +1,21 @@
 import { Modal } from "bootstrap";
-import React, { useEffect, useImperativeHandle, useState } from "react";
+import { useEffect, useState } from "react";
 import { open } from '@tauri-apps/plugin-dialog';
 import { invoke } from "@tauri-apps/api/core";
+import { ConversionSettings } from "../interfaces/ConversionSettings";
 
-export interface OpenModalRef {
-  openModal: () => void
+
+interface ConversionSettingsModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSettingsConfirmed: (settings: ConversionSettings) => void;
 }
 
-export interface ConversionSettings {
-  outputDir: string | null,
-  quality: number,
-  nJobs: number
-}
-
-export interface ConversionSettingsConfirm {
-  settingsConfirmed: (conversionSettings: ConversionSettings) => void,
-  ref: React.Ref<OpenModalRef>
-}
-
-export const ConversionSettingsModal = (onSettingsConfirmed: ConversionSettingsConfirm) => {
+export const ConversionSettingsModal = ({
+  isOpen,
+  onClose,
+  onSettingsConfirmed
+}: ConversionSettingsModalProps) => {
   const [outputDir, setOutputDir] = useState<string | null>(null);
   const [quality, setQuality] = useState<number>(75);
   const [nJobs, setNJobs] = useState<number>(6);
@@ -28,21 +25,38 @@ export const ConversionSettingsModal = (onSettingsConfirmed: ConversionSettingsC
     const fetchCpus = async () => {
       const cpus = await invoke<number>("get_n_cpus", {});
       setMaxJobs(cpus);
-      console.log(cpus);
+      // console.log(cpus);
     };
 
-    fetchCpus(); 
+    fetchCpus();
   }, []);
 
-  useImperativeHandle(onSettingsConfirmed.ref, () => ({
-    openModal() {
-      // Bootstrap 5 JS API
-      const modalElement = document.getElementById("exampleModal");
-      if (!modalElement) return;
-      const modal = new Modal(modalElement);
-      modal.show();
-    }
-  }))
+useEffect(() => {
+  // console.log('Conversion isOpen:', isOpen);
+  
+  const modalElement = document.getElementById("exampleModal");
+  if (!modalElement) return;
+
+  // Get existing instance or create new one
+  let modal = Modal.getInstance(modalElement);
+  if (!modal) {
+    modal = new Modal(modalElement);
+  }
+
+  if (isOpen) {
+    modal.show();
+  } else {
+    modal.hide();
+  }
+}, [isOpen]);
+
+  const handleConfirm = () => {
+    onSettingsConfirmed({
+      quality,
+      nJobs,
+      outputDir
+    });
+  };
 
   async function selectOutputDirectory() {
     const temp: string | null = await open({
@@ -58,7 +72,8 @@ export const ConversionSettingsModal = (onSettingsConfirmed: ConversionSettingsC
         <div className="modal-content">
           <div className="modal-header">
             <h1 className="modal-title fs-5" id="exampleModalLabel">Settings</h1>
-            <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            {/* data-bs-dismiss="modal" aria-label="Close" */}
+            <button type="button" className="btn-close" data-bs-dismiss="modal" onClick={onClose}></button>
           </div>
           <div className="modal-body">
             {/* OUTPUT DIRECTORY */}
@@ -98,14 +113,14 @@ export const ConversionSettingsModal = (onSettingsConfirmed: ConversionSettingsC
               value={nJobs} onChange={(e) => setNJobs(Number(e.target.value))}></input>
           </div>
           <div className="modal-footer">
-            {/* <button type="button" className="btn btn-secondary" data-bs-dismiss="modal">Close</button> */}
-            <button type="button" className="btn btn-primary"
+            <button
+              type="button"
+              className="btn btn-primary"
               disabled={outputDir !== null && outputDir.length === 0}
-              onClick={() => onSettingsConfirmed.settingsConfirmed({
-                quality: quality,
-                nJobs: nJobs,
-                outputDir: outputDir
-              })}>Start Converting</button>
+              onClick={handleConfirm}
+            >
+              Start Converting
+            </button>
           </div>
         </div>
       </div>
