@@ -28,7 +28,7 @@ const FileTable = ({ fileInfos, fileStatuses = new Map() }: FileTableProps) => {
   };
 
   return (
-    <div className="flex-grow-1 overflow-auto p-3">
+    <div className="flex-grow-1 overflow-auto m-3 mb-0">
       <table className="table table-striped table-bordered">
         <thead className="table-dark sticky-top">
           <tr>

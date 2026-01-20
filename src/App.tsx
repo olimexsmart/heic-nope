@@ -1,3 +1,4 @@
+// Refactored to use Map for fileInfos to prevent duplicate files
 import "./App.css";
 import 'bootstrap-icons/font/bootstrap-icons.css';
 import { useState } from "react";
@@ -30,7 +31,7 @@ interface ProgressUpdate {
 }
 
 function App() {
-  const [fileInfos, setFileInfos] = useState<HeicFileInfo[]>([]);
+  const [fileInfos, setFileInfos] = useState<Map<string, HeicFileInfo>>(new Map());
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [fileStatuses, setFileStatuses] = useState<Map<string, ConversionStatus>>(new Map());
 
@@ -48,24 +49,38 @@ function App() {
     // Do something only is some files were selected
     if (temp) {
       let newFilesInfo: HeicFileInfo[] = await invoke("get_heic_file_infos", { paths: temp })
-      setFileInfos((prev) => [...prev, ...newFilesInfo])
-      // Init file status
-      const fs: Map<string, ConversionStatus> = new Map()
-      for (const f of fileInfos) {
-        fs.set(f.full_path, 'idle')
-      }
-      setFileStatuses(fs)
+
+      setFileInfos((prev) => {
+        const updated = new Map(prev);
+        newFilesInfo.forEach(file => {
+          // Use full_path as unique key to prevent duplicates
+          updated.set(file.full_path, file);
+        });
+        return updated;
+      });
+
+      // Init file status for new files
+      setFileStatuses((prev) => {
+        const updated = new Map(prev);
+        newFilesInfo.forEach(file => {
+          if (!updated.has(file.full_path)) {
+            updated.set(file.full_path, 'idle');
+          }
+        });
+        return updated;
+      });
     }
   }
 
   function clearSelection() {
-    setFileInfos([])
+    setFileInfos(new Map());
+    setFileStatuses(new Map());
   }
 
   async function settingsConfirmed(settings: ConversionSettings) {
     setIsModalOpen(false); // Close modal
 
-    const fileNames = await Promise.all(fileInfos.map(async (hfi) => {
+    const fileNames = await Promise.all(Array.from(fileInfos.values()).map(async (hfi) => {
       const newExt = '.jpg';
       const fullName = hfi.name.replace(/\.[^.]+$/, newExt);
       const outFullPath = settings.outputDir
@@ -100,24 +115,34 @@ function App() {
     <div className="d-flex flex-column vh-100 font-monospace">
       <div className="d-flex flex-row align-items-center pt-3 ps-3 gap-3">
         {/* Top buttons */}
-        <IconButton variant="primary" text="Add files" icon="plus-circle" onClick={pickFiles} />
-        <IconButton variant="danger" text="Clear all" icon="dash-circle" onClick={clearSelection} />
+        <IconButton
+          variant="primary"
+          text="Add files"
+          icon="plus-circle"
+          isDisabled={Array.from(fileStatuses.values()).some(x => x === 'started')}
+          onClick={pickFiles} />
+        <IconButton
+          variant="danger"
+          text="Clear all"
+          icon="dash-circle"
+          isDisabled={fileInfos.size === 0 || Array.from(fileStatuses.values()).some(x => x === 'started')}
+          onClick={clearSelection} />
       </div>
       {/* Table container */}
-      {fileInfos.length === 0 ?
+      {fileInfos.size === 0 ?
         <div className="flex-grow-1 d-flex justify-content-center align-items-center">
           <i className="bi bi-folder-plus placeholder-icon" onClick={pickFiles}></i>
         </div>
-        : <FileTable fileInfos={fileInfos} fileStatuses={fileStatuses} />}
+        : <FileTable fileInfos={Array.from(fileInfos.values())} fileStatuses={fileStatuses} />}
       {/* Footer */}
       <div className="d-flex flex-row justify-content-between align-items-center">
-        <AggregateInfoRow fileInfos={fileInfos} className="ms-3" />
+        <AggregateInfoRow fileInfos={Array.from(fileInfos.values())} className="ms-3" />
         <IconButton
           variant="success"
           text="Next"
           icon="arrow-right"
           onClick={() => setIsModalOpen(true)}
-          isDisabled={fileInfos.length === 0}
+          isDisabled={fileInfos.size === 0 || Array.from(fileStatuses.values()).some(x => x === 'started')}
           className="m-3"
         />
       </div>
@@ -133,5 +158,3 @@ function App() {
 }
 
 export default App;
-
-

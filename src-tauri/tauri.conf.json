@@ -12,9 +12,11 @@
   "app": {
     "windows": [
       {
-        "title": "heic-jpeg-conversion-tool",
+        "title": "HEIC Nope",
         "width": 800,
-        "height": 600
+        "height": 600,
+        "minHeight": 400,
+        "minWidth": 650
       }
     ],
     "security": {
