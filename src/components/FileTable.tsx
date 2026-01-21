@@ -23,14 +23,14 @@ const FileTable = ({ fileInfos, fileStatuses = new Map() }: FileTableProps) => {
       case 'error':
         return <i className="bi bi-x-octagon-fill text-danger"></i>;
       default:
-        return <span className="text-muted">-</span>;
+        return <span className="text-light">-</span>;
     }
   };
 
   return (
-    <div className="flex-grow-1 overflow-auto m-3 mb-0">
-      <table className="table table-striped table-bordered">
-        <thead className="table-dark sticky-top">
+    <div className="flex-grow-1 overflow-auto m-3 mb-0 border border-secondary">
+      <table className="table table-dark table-borderless">
+        <thead className="sticky-top table-secondary">
           <tr>
             <th>Name</th>
             <th>Size</th>

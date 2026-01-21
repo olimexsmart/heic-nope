@@ -35,6 +35,19 @@ function App() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [fileStatuses, setFileStatuses] = useState<Map<string, ConversionStatus>>(new Map());
 
+  function clearSelection() {
+    setFileInfos(new Map());
+    setFileStatuses(new Map());
+  }
+
+  function resetFileStatus() {
+    setFileStatuses((prev) => {
+      const updated = new Map<string, ConversionStatus>(); // Adjust types as needed
+      prev.forEach((_, key) => updated.set(key, 'idle'));
+      return updated;
+    });
+  }
+
   async function pickFiles() {
     const temp: string[] | null = await open({
       multiple: true,
@@ -59,26 +72,15 @@ function App() {
         return updated;
       });
 
-      // Init file status for new files
-      setFileStatuses((prev) => {
-        const updated = new Map(prev);
-        newFilesInfo.forEach(file => {
-          if (!updated.has(file.full_path)) {
-            updated.set(file.full_path, 'idle');
-          }
-        });
-        return updated;
-      });
+      resetFileStatus()
     }
   }
 
-  function clearSelection() {
-    setFileInfos(new Map());
-    setFileStatuses(new Map());
-  }
+
 
   async function settingsConfirmed(settings: ConversionSettings) {
     setIsModalOpen(false); // Close modal
+    resetFileStatus()
 
     const fileNames = await Promise.all(Array.from(fileInfos.values()).map(async (hfi) => {
       const newExt = '.jpg';
@@ -112,7 +114,7 @@ function App() {
 
 
   return (
-    <div className="d-flex flex-column vh-100 font-monospace">
+    <div className="d-flex flex-column vh-100 font-monospace text-bg-dark">
       <div className="d-flex flex-row align-items-center pt-3 ps-3 gap-3">
         {/* Top buttons */}
         <IconButton

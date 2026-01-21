@@ -12,6 +12,7 @@ pub struct HeicFileInfo {
     pub name: String,
     pub size_bytes: u64,
     pub resolution: (u32, u32),
+
 }
 
 #[tauri::command]
@@ -65,6 +66,7 @@ pub struct ConversionBundle {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum ConversionStatus {
+    Idle,
     Started,
     Completed,
     Error,
