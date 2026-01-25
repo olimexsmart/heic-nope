@@ -10,103 +10,126 @@ env:
   USE_HARD_LINKS: false
 
 jobs:
-  build-windows:
-    runs-on: windows-latest
-    outputs:
-      windows_msi: ${{ steps.set_win.outputs.msi_path }}
-    steps:
-      - uses: actions/checkout@v4
+  # build-windows:
+  #   runs-on: windows-latest
+  #   outputs:
+  #     windows_msi: ${{ steps.set_win.outputs.msi_path }}
+  #   steps:
+  #     - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.x'
+  #     - uses: actions/setup-node@v4
+  #       with:
+  #         node-version: '24.x'
 
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+  #     - name: Install Rust stable
+  #       uses: dtolnay/rust-toolchain@stable
 
-      - name: Setup vcpkg
-        uses: lukka/run-vcpkg@v11
-        with:
-          vcpkgGitCommitId: 'a42af01b72c28a8e1d7b48107b33e4f286a55ef6'
+  #     - name: Setup vcpkg
+  #       uses: lukka/run-vcpkg@v11
+  #       with:
+  #         vcpkgGitCommitId: 'a42af01b72c28a8e1d7b48107b33e4f286a55ef6'
 
-      - name: Install libheif via vcpkg
-        run: |
-          vcpkg install libheif:x64-windows
-          vcpkg integrate install
+  #     - name: Install libheif via vcpkg
+  #       run: |
+  #         vcpkg install libheif:x64-windows
+  #         vcpkg integrate install
 
-      - name: Get Version
-        id: get_version
-        shell: bash
-        run: echo "version=$(jq -r .version src-tauri/tauri.conf.json)" >> $GITHUB_OUTPUT
+  #     - name: Get Version
+  #       id: get_version
+  #       shell: bash
+  #       run: echo "version=$(jq -r .version src-tauri/tauri.conf.json)" >> $GITHUB_OUTPUT
 
-      - name: Install frontend dependencies
-        run: npm install
+  #     - name: Install frontend dependencies
+  #       run: npm install
 
-      - name: Build Tauri app
-        run: npm run tauri build
-        env:
-          VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+  #     - name: Build Tauri app
+  #       run: npm run tauri build
+  #       env:
+  #         VCPKG_ROOT: ${{ github.workspace }}/vcpkg
 
-      - id: set_win
-        shell: bash
-        run: echo "msi_path=src-tauri/target/release/bundle/msi/heic-jpeg-conversion-tool_${{ steps.get_version.outputs.version }}_x64_en-US.msi" >> $GITHUB_OUTPUT
+  #     - id: set_win
+  #       shell: bash
+  #       run: echo "msi_path=src-tauri/target/release/bundle/msi/heic-jpeg-conversion-tool_${{ steps.get_version.outputs.version }}_x64_en-US.msi" >> $GITHUB_OUTPUT
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-build
-          path: src-tauri/target/release/bundle/msi/*.msi
+  #     - uses: actions/upload-artifact@v4
+  #       with:
+  #         name: windows-build
+  #         path: src-tauri/target/release/bundle/msi/*.msi
 
   build-ubuntu:
-    runs-on: ubuntu-22.04
-    outputs:
-      ubuntu_deb: ${{ steps.set_deb.outputs.deb_path }}
-      ubuntu_appimage: ${{ steps.set_appimage.outputs.appimage_path }}
-    steps:
-      - uses: actions/checkout@v4
+      runs-on: ubuntu-22.04
+      outputs:
+        ubuntu_deb: ${{ steps.set_deb.outputs.deb_path }}
+        ubuntu_appimage: ${{ steps.set_appimage.outputs.appimage_path }}
+      steps:
+        - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.x'
+        - uses: actions/setup-node@v4
+          with:
+            node-version: '24.x'
 
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+        - name: Install Rust stable
+          uses: dtolnay/rust-toolchain@stable
 
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            libappindicator3-dev \
-            librsvg2-dev \
-            patchelf \
-            libheif-dev \
-            pkg-config
+        - name: Install system dependencies
+          run: |
+            sudo apt-get update
+            sudo apt-get install -y \
+              build-essential \
+              pkg-config \
+              cmake \
+              libglib2.0-dev \
+              libgtk-3-dev \
+              libjavascriptcoregtk-4.1-dev \
+              libsoup-3.0-dev \
+              libwebkit2gtk-4.1-dev \
+              libappindicator3-dev \
+              librsvg2-dev \
+              patchelf \
+              libde265-dev \
+              libx265-dev \
+              libjpeg-dev \
+              libpng-dev \
+              libaom-dev
 
-      - name: Get Version
-        id: get_version
-        run: echo "version=$(jq -r .version src-tauri/tauri.conf.json)" >> $GITHUB_OUTPUT
+        - name: Build and install libheif from source
+          run: |
+            cd /tmp
+            wget https://github.com/strukturag/libheif/releases/download/v1.20.0/libheif-1.20.0.tar.gz
+            tar -xzf libheif-1.20.0.tar.gz
+            cd libheif-1.20.0
+            mkdir build
+            cd build
+            cmake --preset=release ..
+            make -j$(nproc)
+            sudo make install
+            sudo ldconfig
 
-      - name: Install frontend dependencies
-        run: npm install
+        - name: Get Version
+          id: get_version
+          run: echo "version=$(jq -r .version src-tauri/tauri.conf.json)" >> $GITHUB_OUTPUT
 
-      - name: Build Tauri app
-        run: npm run tauri build
+        - name: Install frontend dependencies
+          run: npm install
 
-      - id: set_deb
-        run: echo "deb_path=src-tauri/target/release/bundle/deb/heic-jpeg-conversion-tool_${{ steps.get_version.outputs.version }}_amd64.deb" >> $GITHUB_OUTPUT
+        - name: Build Tauri app
+          run: npm run tauri build
 
-      - id: set_appimage
-        run: echo "appimage_path=src-tauri/target/release/bundle/appimage/heic-jpeg-conversion-tool_${{ steps.get_version.outputs.version }}_amd64.AppImage" >> $GITHUB_OUTPUT
+        - id: set_deb
+          run: echo "deb_path=src-tauri/target/release/bundle/deb/heic-jpeg-conversion-tool_${{ steps.get_version.outputs.version }}_amd64.deb" >> $GITHUB_OUTPUT
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ubuntu-build
-          path: |
-            src-tauri/target/release/bundle/deb/*.deb
-            src-tauri/target/release/bundle/appimage/*.AppImage
+        - id: set_appimage
+          run: echo "appimage_path=src-tauri/target/release/bundle/appimage/heic-jpeg-conversion-tool_${{ steps.get_version.outputs.version }}_amd64.AppImage" >> $GITHUB_OUTPUT
+
+        - uses: actions/upload-artifact@v4
+          with:
+            name: ubuntu-build
+            path: |
+              src-tauri/target/release/bundle/deb/*.deb
+              src-tauri/target/release/bundle/appimage/*.AppImage
 
   build-macos-intel:
-    runs-on: macos-13
+    runs-on: macos-15-intel
     outputs:
       macos_dmg: ${{ steps.set_macos.outputs.dmg_path }}
     steps:
@@ -114,7 +137,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.x'
+          node-version: '24.x'
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -147,92 +170,92 @@ jobs:
           name: macos-intel-build
           path: src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
 
-  build-macos-apple-silicon:
-    runs-on: macos-latest
-    outputs:
-      macos_dmg: ${{ steps.set_macos.outputs.dmg_path }}
-    steps:
-      - uses: actions/checkout@v4
+  # build-macos-apple-silicon:
+  #   runs-on: macos-latest
+  #   outputs:
+  #     macos_dmg: ${{ steps.set_macos.outputs.dmg_path }}
+  #   steps:
+  #     - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.x'
+  #     - uses: actions/setup-node@v4
+  #       with:
+  #         node-version: '24.x'
 
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin
+  #     - name: Install Rust stable
+  #       uses: dtolnay/rust-toolchain@stable
+  #       with:
+  #         targets: aarch64-apple-darwin
 
-      - name: Install libheif via Homebrew
-        run: brew install libheif
+  #     - name: Install libheif via Homebrew
+  #       run: brew install libheif
 
-      - name: Get Version
-        id: get_version
-        run: echo "version=$(jq -r .version src-tauri/tauri.conf.json)" >> $GITHUB_OUTPUT
+  #     - name: Get Version
+  #       id: get_version
+  #       run: echo "version=$(jq -r .version src-tauri/tauri.conf.json)" >> $GITHUB_OUTPUT
 
-      - name: Install frontend dependencies
-        run: npm install
+  #     - name: Install frontend dependencies
+  #       run: npm install
 
-      - name: Build Tauri app
-        run: npm run tauri build -- --target aarch64-apple-darwin
+  #     - name: Build Tauri app
+  #       run: npm run tauri build -- --target aarch64-apple-darwin
 
-      - name: Rename DMG for Apple Silicon
-        run: |
-          cd src-tauri/target/aarch64-apple-darwin/release/bundle/dmg
-          mv *.dmg heic-jpeg-conversion-tool_arm64_${{ steps.get_version.outputs.version }}.dmg
+  #     - name: Rename DMG for Apple Silicon
+  #       run: |
+  #         cd src-tauri/target/aarch64-apple-darwin/release/bundle/dmg
+  #         mv *.dmg heic-jpeg-conversion-tool_arm64_${{ steps.get_version.outputs.version }}.dmg
 
-      - id: set_macos
-        run: echo "dmg_path=src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/heic-jpeg-conversion-tool_arm64_${{ steps.get_version.outputs.version }}.dmg" >> $GITHUB_OUTPUT
+  #     - id: set_macos
+  #       run: echo "dmg_path=src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/heic-jpeg-conversion-tool_arm64_${{ steps.get_version.outputs.version }}.dmg" >> $GITHUB_OUTPUT
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos-apple-silicon-build
-          path: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+  #     - uses: actions/upload-artifact@v4
+  #       with:
+  #         name: macos-apple-silicon-build
+  #         path: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
 
-  create-release:
-    needs: [build-windows, build-ubuntu, build-macos-intel, build-macos-apple-silicon]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
+  # create-release:
+  #   needs: [build-windows, build-ubuntu, build-macos-intel, build-macos-apple-silicon]
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     contents: write
+  #   steps:
+  #     - uses: actions/checkout@v4
 
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref }}
-          name: "Release ${{ github.ref }}"
-          body: "Automated release ${{ github.ref }}"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  #     - uses: softprops/action-gh-release@v2
+  #       with:
+  #         tag_name: ${{ github.ref }}
+  #         name: "Release ${{ github.ref }}"
+  #         body: "Automated release ${{ github.ref }}"
+  #       env:
+  #         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-build
-          path: dist/
+  #     - uses: actions/download-artifact@v4
+  #       with:
+  #         name: windows-build
+  #         path: dist/
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: ubuntu-build
-          path: dist/
+  #     - uses: actions/download-artifact@v4
+  #       with:
+  #         name: ubuntu-build
+  #         path: dist/
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: macos-intel-build
-          path: dist/
+  #     - uses: actions/download-artifact@v4
+  #       with:
+  #         name: macos-intel-build
+  #         path: dist/
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: macos-apple-silicon-build
-          path: dist/
+  #     - uses: actions/download-artifact@v4
+  #       with:
+  #         name: macos-apple-silicon-build
+  #         path: dist/
 
-      - name: Upload assets to release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            dist/*.msi
-            dist/*.deb
-            dist/*.AppImage
-            dist/*_intel_*.dmg
-            dist/*_arm64_*.dmg
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  #     - name: Upload assets to release
+  #       uses: softprops/action-gh-release@v2
+  #       with:
+  #         files: |
+  #           dist/*.msi
+  #           dist/*.deb
+  #           dist/*.AppImage
+  #           dist/*_intel_*.dmg
+  #           dist/*_arm64_*.dmg
+  #       env:
+  #         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
