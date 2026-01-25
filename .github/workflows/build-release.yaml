@@ -25,12 +25,14 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Setup vcpkg
-        uses: lukka/run-vcpkg@v11
+        run: |
+          git clone https://github.com/microsoft/vcpkg.git
+          .\vcpkg\bootstrap-vcpkg.bat
 
       - name: Install libheif via vcpkg
         run: |
-          vcpkg install libheif:x64-windows-static-md
-          vcpkg integrate install
+          .\vcpkg\vcpkg install libheif:x64-windows-static-md
+          .\vcpkg\vcpkg integrate install
         env:
           VCPKG_DEFAULT_TRIPLET: x64-windows-static-md
 
@@ -45,7 +47,7 @@ jobs:
       - name: Build Tauri app
         run: npm run tauri build
         env:
-          VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+          VCPKG_ROOT: ${{ github.workspace }}\vcpkg
           VCPKGRS_TRIPLET: x64-windows-static-md
 
       - id: set_win

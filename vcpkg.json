@@ -1,0 +1,7 @@
+{
+  "name": "heic-jpeg-conversion-tool",
+  "version": "0.1.0",
+  "dependencies": [
+    "libheif"
+  ]
+}
