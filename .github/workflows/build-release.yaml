@@ -31,7 +31,7 @@ jobs:
 
       - name: Install libheif via vcpkg
         run: |
-          .\vcpkg\vcpkg install libheif:x64-windows-static-md
+          .\vcpkg\vcpkg install 
           .\vcpkg\vcpkg integrate install
         env:
           VCPKG_DEFAULT_TRIPLET: x64-windows-static-md
