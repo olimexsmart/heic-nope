@@ -60,11 +60,55 @@ jobs:
             .\vcpkg\bootstrap-vcpkg.bat
           }
 
+      - name: Debug - print vcpkg info
+        run: |
+          Write-Host "VCPKG_ROOT=$env:VCPKG_ROOT"
+          Write-Host "VCPKGRS_VCPKG_ROOT=$env:VCPKGRS_VCPKG_ROOT"
+          Write-Host "VCPKG_DEFAULT_TRIPLET=$env:VCPKG_DEFAULT_TRIPLET"
+          Write-Host "VCPKGRS_TRIPLET=$env:VCPKGRS_TRIPLET"
+          .\vcpkg\vcpkg version
+          .\vcpkg\vcpkg list
+
       - name: Install libheif via vcpkg
         run: |
-          .\vcpkg\vcpkg install
+          .\vcpkg\vcpkg install --x-install-root="$env:GITHUB_WORKSPACE\vcpkg_installed"
         env:
           VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}\\vcpkg-binary-cache,readwrite"
+
+      - name: Link vcpkg installed tree to manifest install root
+        run: |
+          if (Test-Path "$env:VCPKG_ROOT\installed") { Remove-Item -Recurse -Force "$env:VCPKG_ROOT\installed" }
+          New-Item -ItemType Junction -Path "$env:VCPKG_ROOT\installed" -Target "$env:GITHUB_WORKSPACE\vcpkg_installed"
+
+      - name: Ensure vcpkg updates dir exists
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:VCPKG_ROOT\installed\vcpkg\updates"
+
+      - name: Debug - list installed roots
+        run: |
+          Write-Host "=== vcpkg_installed tree ==="
+          if (Test-Path "$env:GITHUB_WORKSPACE\vcpkg_installed") {
+            Get-ChildItem -Path "$env:GITHUB_WORKSPACE\vcpkg_installed" -Force
+          } else {
+            Write-Host "vcpkg_installed NOT FOUND"
+          }
+
+          Write-Host "=== VCPKG_ROOT\installed tree ==="
+          if (Test-Path "$env:VCPKG_ROOT\installed") {
+            Get-ChildItem -Path "$env:VCPKG_ROOT\installed" -Force
+          } else {
+            Write-Host "VCPKG_ROOT\installed NOT FOUND"
+          }
+
+      - name: Debug - verify libheif files
+        run: |
+          Write-Host "=== Find libheif in vcpkg_installed ==="
+          Get-ChildItem -Path "$env:GITHUB_WORKSPACE\vcpkg_installed" -Recurse -ErrorAction SilentlyContinue | `
+            Where-Object { $_.Name -match "libheif" } | Select-Object -First 50
+
+          Write-Host "=== Find libheif in VCPKG_ROOT\installed ==="
+          Get-ChildItem -Path "$env:VCPKG_ROOT\installed" -Recurse -ErrorAction SilentlyContinue | `
+            Where-Object { $_.Name -match "libheif" } | Select-Object -First 50
 
       - name: Get Version
         id: get_version
@@ -74,10 +118,12 @@ jobs:
       - name: Install frontend dependencies
         run: npm install
 
-      - name: Ensure vcpkg updates dir exists
+      - name: Debug - print env before build
         run: |
-          New-Item -ItemType Directory -Force -Path "$env:VCPKG_ROOT\installed\vcpkg"
-          New-Item -ItemType Directory -Force -Path "$env:VCPKG_ROOT\installed\vcpkg\updates"
+          Write-Host "VCPKG_ROOT=$env:VCPKG_ROOT"
+          Write-Host "VCPKGRS_VCPKG_ROOT=$env:VCPKGRS_VCPKG_ROOT"
+          Write-Host "VCPKGRS_TRIPLET=$env:VCPKGRS_TRIPLET"
+          Write-Host "VCPKGRS_DYNAMIC=$env:VCPKGRS_DYNAMIC"
 
       - name: Build Tauri app
         run: npm run tauri build
