@@ -76,7 +76,8 @@ jobs:
 
       - name: Ensure vcpkg updates dir exists
         run: |
-          New-Item -ItemType Directory -Force -Path "$env:VCPKG_ROOT\updates"
+          New-Item -ItemType Directory -Force -Path "$env:VCPKG_ROOT\installed\vcpkg"
+          New-Item -ItemType Directory -Force -Path "$env:VCPKG_ROOT\installed\vcpkg\updates"
 
       - name: Build Tauri app
         run: npm run tauri build
