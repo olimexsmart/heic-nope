@@ -66,7 +66,6 @@ pub struct ConversionBundle {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum ConversionStatus {
-    Idle,
     Started,
     Completed,
     Error,
