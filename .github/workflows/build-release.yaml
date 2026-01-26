@@ -17,6 +17,9 @@ jobs:
       VCPKG_DEFAULT_TRIPLET: x64-windows-static-md
       VCPKGRS_TRIPLET: x64-windows-static-md
       VCPKGRS_DYNAMIC: 0
+      VCPKGRS_VCPKG_ROOT: ${{ github.workspace }}\vcpkg
+    outputs:
+      windows_exe: ${{ steps.set_win.outputs.exe_path }}
     steps:
       - uses: actions/checkout@v4
 
@@ -27,7 +30,14 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache vcpkg tree
+      - name: Export GitHub Actions cache environment variables
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+
+      - name: Cache vcpkg
         uses: actions/cache@v4
         with:
           path: vcpkg
@@ -53,7 +63,6 @@ jobs:
       - name: Install libheif via vcpkg
         run: |
           .\vcpkg\vcpkg install
-          New-Item -ItemType Directory -Force -Path ".\vcpkg\updates"
         env:
           VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}\\vcpkg-binary-cache,readwrite"
 
@@ -64,6 +73,10 @@ jobs:
 
       - name: Install frontend dependencies
         run: npm install
+
+      - name: Ensure vcpkg updates dir exists
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:VCPKG_ROOT\updates"
 
       - name: Build Tauri app
         run: npm run tauri build
@@ -76,7 +89,6 @@ jobs:
         with:
           name: windows-build
           path: src-tauri/target/release/bundle/nsis/*.exe
-
   # build-ubuntu:
   #   runs-on: ubuntu-22.04
   #   outputs:
