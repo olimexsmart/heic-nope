@@ -45,10 +45,11 @@ jobs:
         run: npm install
 
       - name: Build Tauri app
-        run: npm run tauri build
+        run: npm run tauri -- build --verbose
         env:
           VCPKG_ROOT: ${{ github.workspace }}\vcpkg
           VCPKGRS_TRIPLET: x64-windows-static-md
+          VCPKGRS_DYNAMIC: 0
 
       - id: set_win
         shell: bash

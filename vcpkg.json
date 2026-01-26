@@ -3,5 +3,10 @@
   "version": "0.1.0",
   "dependencies": [
     "libheif"
+  ],
+  "overrides": [
+    {
+      "name": "libheif", "version": "1.21.2"
+    }
   ]
 }
