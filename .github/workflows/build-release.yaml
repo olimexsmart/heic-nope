@@ -24,17 +24,35 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Export GitHub Actions cache environment variables
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+
+      - name: Cache vcpkg
+        uses: actions/cache@v4
+        with:
+          path: vcpkg
+          key: ${{ runner.os }}-vcpkg-${{ hashFiles('vcpkg.json') }}
+          restore-keys: |
+            ${{ runner.os }}-vcpkg-
+
       - name: Setup vcpkg
         run: |
-          git clone https://github.com/microsoft/vcpkg.git
-          .\vcpkg\bootstrap-vcpkg.bat
+          if (!(Test-Path vcpkg)) {
+            git clone https://github.com/microsoft/vcpkg.git
+            .\vcpkg\bootstrap-vcpkg.bat
+          }
 
       - name: Install libheif via vcpkg
         run: |
-          .\vcpkg\vcpkg install 
-          .\vcpkg\vcpkg integrate install
+          .\vcpkg\vcpkg install
+          New-Item -ItemType Directory -Force -Path ".\vcpkg\installed\vcpkg"
         env:
           VCPKG_DEFAULT_TRIPLET: x64-windows-static-md
+          VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
 
       - name: Get Version
         id: get_version
@@ -45,9 +63,10 @@ jobs:
         run: npm install
 
       - name: Build Tauri app
-        run: npm run tauri -- build --verbose
+        run: |
+          $env:VCPKG_ROOT = "${{ github.workspace }}\vcpkg"
+          npm run tauri build
         env:
-          VCPKG_ROOT: ${{ github.workspace }}\vcpkg
           VCPKGRS_TRIPLET: x64-windows-static-md
           VCPKGRS_DYNAMIC: 0
 
