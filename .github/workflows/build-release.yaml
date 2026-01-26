@@ -12,8 +12,11 @@ env:
 jobs:
   build-windows:
     runs-on: windows-latest
-    outputs:
-      windows_exe: ${{ steps.set_win.outputs.exe_path }}
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}\vcpkg
+      VCPKG_DEFAULT_TRIPLET: x64-windows-static-md
+      VCPKGRS_TRIPLET: x64-windows-static-md
+      VCPKGRS_DYNAMIC: 0
     steps:
       - uses: actions/checkout@v4
 
@@ -24,20 +27,21 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Export GitHub Actions cache environment variables
-        uses: actions/github-script@v7
-        with:
-          script: |
-            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
-            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
-
-      - name: Cache vcpkg
+      - name: Cache vcpkg tree
         uses: actions/cache@v4
         with:
           path: vcpkg
           key: ${{ runner.os }}-vcpkg-${{ hashFiles('vcpkg.json') }}
           restore-keys: |
             ${{ runner.os }}-vcpkg-
+
+      - name: Cache vcpkg binaries
+        uses: actions/cache@v4
+        with:
+          path: vcpkg-binary-cache
+          key: ${{ runner.os }}-vcpkg-bin-${{ hashFiles('vcpkg.json') }}
+          restore-keys: |
+            ${{ runner.os }}-vcpkg-bin-
 
       - name: Setup vcpkg
         run: |
@@ -49,10 +53,9 @@ jobs:
       - name: Install libheif via vcpkg
         run: |
           .\vcpkg\vcpkg install
-          New-Item -ItemType Directory -Force -Path ".\vcpkg\installed\vcpkg"
+          New-Item -ItemType Directory -Force -Path ".\vcpkg\updates"
         env:
-          VCPKG_DEFAULT_TRIPLET: x64-windows-static-md
-          VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+          VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}\\vcpkg-binary-cache,readwrite"
 
       - name: Get Version
         id: get_version
@@ -63,12 +66,7 @@ jobs:
         run: npm install
 
       - name: Build Tauri app
-        run: |
-          $env:VCPKG_ROOT = "${{ github.workspace }}\vcpkg"
-          npm run tauri build
-        env:
-          VCPKGRS_TRIPLET: x64-windows-static-md
-          VCPKGRS_DYNAMIC: 0
+        run: npm run tauri build
 
       - id: set_win
         shell: bash
