@@ -105,11 +105,10 @@ function App() {
 
     listen<ProgressUpdate>('conversion-progress', (event) => {
       const { filename, status } = event.payload;
-      console.log(`${filename}: ${status}`);
       setFileStatuses(prev => new Map(prev).set(filename, status));
     });
 
-    console.log(await invoke("convert_image_task", { toConvert: cb }));
+    await invoke("convert_image_task", { toConvert: cb });
   }
 
 

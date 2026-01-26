@@ -11,7 +11,6 @@ interface FileTableProps {
 const FileTable = ({ fileInfos, fileStatuses = new Map() }: FileTableProps) => {
   const getStatusIcon = (fileName: string) => {
     const status: ConversionStatus = fileStatuses.get(fileName) ?? 'idle';
-    console.log(fileName, status);
 
     switch (status) {
       case 'started':

@@ -25,15 +25,13 @@ export const ConversionSettingsModal = ({
     const fetchCpus = async () => {
       const cpus = await invoke<number>("get_n_cpus", {});
       setMaxJobs(cpus);
-      // console.log(cpus);
+      setNJobs(Math.ceil(cpus * 0.9))
     };
 
     fetchCpus();
   }, []);
 
 useEffect(() => {
-  // console.log('Conversion isOpen:', isOpen);
-  
   const modalElement = document.getElementById("exampleModal");
   if (!modalElement) return;
 

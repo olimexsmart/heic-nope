@@ -3,6 +3,22 @@
 version = 4
 
 [[package]]
+name = "HEIC-Nope"
+version = "1.0.0"
+dependencies = [
+ "futures",
+ "image",
+ "libheif-rs",
+ "num_cpus",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1657,22 +1673,6 @@ name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
-
-[[package]]
-name = "heic-jpeg-conversion-tool"
-version = "0.1.0"
-dependencies = [
- "futures",
- "image",
- "libheif-rs",
- "num_cpus",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
-]
 
 [[package]]
 name = "hermit-abi"
