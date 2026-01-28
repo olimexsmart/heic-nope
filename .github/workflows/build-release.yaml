@@ -56,7 +56,7 @@ jobs:
         run: npm install
 
       - name: Build Tauri app
-        run: .\build.ps1 build
+        run: .\windows_build_run.ps1 build
 
       - id: set_win
         shell: bash
