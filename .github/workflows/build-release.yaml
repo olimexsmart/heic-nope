@@ -207,37 +207,24 @@ jobs:
       - name: Install frontend dependencies
         run: npm install
 
-      - name: Build Tauri app (without bundle)
-        run: npm run tauri build -- --target aarch64-apple-darwin --bundles none
+      - name: Build Tauri app with ad-hoc signing
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
+        run: npm run tauri build -- --target aarch64-apple-darwin
 
-      - name: Ad-hoc sign the app
+      - name: List bundle contents
         run: |
-          APP_PATH="src-tauri/target/aarch64-apple-darwin/release/bundle/macos"
-          if [ -d "$APP_PATH" ]; then
-            find "$APP_PATH" -name "*.app" -exec codesign --force --deep --sign - {} \;
-          else
-            echo "App bundle not found at $APP_PATH"
-            ls -la src-tauri/target/aarch64-apple-darwin/release/bundle/ || true
-          fi
-
-      - name: Create DMG
-        run: npm run tauri build -- --target aarch64-apple-darwin --bundles dmg
+          echo "=== Bundle directory structure ==="
+          ls -la src-tauri/target/aarch64-apple-darwin/release/bundle/
+          echo "=== DMG files ==="
+          ls -la src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/
 
       - name: Rename DMG for Apple Silicon
         run: |
-          DMG_DIR="src-tauri/target/aarch64-apple-darwin/release/bundle/dmg"
-          if [ -d "$DMG_DIR" ]; then
-            cd "$DMG_DIR"
-            for dmg in *.dmg; do
-              if [ -f "$dmg" ]; then
-                mv "$dmg" "HEIC-Nope_arm64_${{ steps.get_version.outputs.version }}.dmg"
-                echo "Renamed $dmg to HEIC-Nope_arm64_${{ steps.get_version.outputs.version }}.dmg"
-              fi
-            done
-          else
-            echo "DMG directory not found"
-            ls -la src-tauri/target/aarch64-apple-darwin/release/bundle/ || true
-          fi
+          cd src-tauri/target/aarch64-apple-darwin/release/bundle/dmg
+          for dmg in *.dmg; do
+            mv "$dmg" "HEIC-Nope_arm64_${{ steps.get_version.outputs.version }}.dmg"
+          done
 
       - id: set_macos
         run: echo "dmg_path=src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/HEIC-Nope_arm64_${{ steps.get_version.outputs.version }}.dmg" >> $GITHUB_OUTPUT
