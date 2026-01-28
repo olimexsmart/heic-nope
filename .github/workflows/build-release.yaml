@@ -184,6 +184,8 @@ jobs:
       macos_dmg: ${{ steps.set_macos.outputs.dmg_path }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - uses: actions/setup-node@v4
         with:
@@ -194,8 +196,26 @@ jobs:
         with:
           targets: aarch64-apple-darwin
 
-      - name: Install libheif via Homebrew
-        run: brew install libheif
+      - name: Cache vcpkg
+        uses: actions/cache@v4
+        with:
+          path: |
+            vcpkg/installed
+            vcpkg/vcpkg
+          key: ${{ runner.os }}-vcpkg-libheif-arm64-osx-release
+          restore-keys: |
+            ${{ runner.os }}-vcpkg-
+
+      - name: Cache Rust dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            src-tauri/target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Get Version
         id: get_version
@@ -207,10 +227,27 @@ jobs:
       - name: Install frontend dependencies
         run: npm install
 
-      - name: Build Tauri app with ad-hoc signing
-        env:
-          APPLE_SIGNING_IDENTITY: "-"
-        run: npm run tauri build -- --target aarch64-apple-darwin
+      - name: Build Tauri app
+        run: chmod +x build-macos.sh && ./build-macos.sh build aarch64-apple-darwin
+
+      - name: Verify static linking
+        run: |
+          echo "=== Checking dynamic library dependencies ==="
+          APP_BINARY=$(find src-tauri/target/aarch64-apple-darwin/release/bundle/macos -name "HEIC-Nope" -type f | head -n 1)
+          if [ -n "$APP_BINARY" ]; then
+            otool -L "$APP_BINARY"
+            echo ""
+            echo "=== Checking for libheif references ==="
+            if otool -L "$APP_BINARY" | grep -i heif; then
+              echo "ERROR: Found dynamic libheif reference!"
+              exit 1
+            else
+              echo "SUCCESS: No dynamic libheif references found (statically linked)"
+            fi
+          else
+            echo "ERROR: Could not find app binary"
+            exit 1
+          fi
 
       - name: List bundle contents
         run: |
