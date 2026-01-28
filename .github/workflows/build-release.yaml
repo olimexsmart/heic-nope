@@ -228,7 +228,7 @@ jobs:
         run: npm install
 
       - name: Build Tauri app
-        run: chmod +x build-macos.sh && ./build-macos.sh build aarch64-apple-darwin
+        run: chmod +x macos_build_run.sh && ./macos_build_run.sh build aarch64-apple-darwin
 
       - name: Verify static linking
         run: |
