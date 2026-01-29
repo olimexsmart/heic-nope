@@ -1,0 +1,87 @@
+#!/bin/bash
+
+# Check if command argument is provided
+if [ $# -eq 0 ]; then
+    echo "Usage: ./build-linux.sh [dev|build]"
+    exit 1
+fi
+
+COMMAND=$1
+TARGET="x86_64-unknown-linux-gnu"
+
+# Validate command
+if [ "$COMMAND" != "dev" ] && [ "$COMMAND" != "build" ]; then
+    echo "Error: Command must be either 'dev' or 'build'"
+    exit 1
+fi
+
+# Set environment variables
+export VCPKG_ROOT="$PWD/vcpkg"
+export VCPKGRS_TRIPLET="x64-linux-release"
+export VCPKGRS_DYNAMIC="0"
+
+LIB_DIR="$PWD/vcpkg/installed/x64-linux-release/lib"
+INCLUDE_DIR="$PWD/vcpkg/installed/x64-linux-release/include"
+PKGCONFIG_DIR="$PWD/vcpkg/installed/x64-linux-release/lib/pkgconfig"
+LIB_PATH="$LIB_DIR/libheif.a"
+
+# Configure pkg-config to use vcpkg's libraries ONLY
+export PKG_CONFIG_PATH="$PKGCONFIG_DIR"
+export PKG_CONFIG_LIBDIR="$PKGCONFIG_DIR"
+export PKG_CONFIG_ALLOW_SYSTEM_CFLAGS="1"
+export PKG_CONFIG_ALLOW_SYSTEM_LIBS="1"
+
+# Force static linking
+export LIBHEIF_STATIC="1"
+
+echo "Building for target: $TARGET"
+echo "Using vcpkg triplet: $VCPKGRS_TRIPLET"
+echo "Library directory: $LIB_DIR"
+echo "Include directory: $INCLUDE_DIR"
+echo "PKG_CONFIG_PATH: $PKG_CONFIG_PATH"
+
+# Bootstrap vcpkg if not already done
+if [ ! -f "vcpkg/vcpkg" ]; then
+    echo "Bootstrapping vcpkg..."
+    cd vcpkg
+    chmod +x bootstrap-vcpkg.sh
+    ./bootstrap-vcpkg.sh
+    cd ..
+else
+    echo "vcpkg already bootstrapped."
+fi
+
+# Install libheif if not already installed
+if [ ! -f "$LIB_PATH" ]; then
+    echo "Installing libheif:$VCPKGRS_TRIPLET..."
+    cd vcpkg
+    ./vcpkg install libheif:$VCPKGRS_TRIPLET
+    cd ..
+else
+    echo "libheif already installed."
+fi
+
+# Verify static library exists
+if [ ! -f "$LIB_PATH" ]; then
+    echo "ERROR: Static library not found at $LIB_PATH"
+    exit 1
+fi
+
+echo "Found static library: $LIB_PATH"
+
+# Verify pkg-config can find libheif
+if [ -f "$PKGCONFIG_DIR/libheif.pc" ]; then
+    echo "Found pkg-config file: $PKGCONFIG_DIR/libheif.pc"
+    echo "Testing pkg-config:"
+    pkg-config --modversion libheif || echo "Warning: pkg-config test failed"
+else
+    echo "Warning: pkg-config file not found at $PKGCONFIG_DIR/libheif.pc"
+fi
+
+# Clean previous builds to ensure fresh linking
+echo "Cleaning previous builds..."
+cargo clean --manifest-path src-tauri/Cargo.toml
+
+# Build application
+echo "Running npm run tauri $COMMAND..."
+npm run tauri $COMMAND
