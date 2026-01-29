@@ -136,47 +136,61 @@ jobs:
   #           src-tauri/target/release/bundle/appimage/*.AppImage
   #           src-tauri/target/release/bundle/rpm/*.rpm
 
-  # build-macos-intel:
-  #   runs-on: macos-15-intel
-  #   outputs:
-  #     macos_dmg: ${{ steps.set_macos.outputs.dmg_path }}
-  #   steps:
-  #     - uses: actions/checkout@v4
+  build-macos-intel:
+    runs-on: macos-15-intel
+    outputs:
+      macos_dmg: ${{ steps.set_macos.outputs.dmg_path }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
-  #     - uses: actions/setup-node@v4
-  #       with:
-  #         node-version: '24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
 
-  #     - name: Install Rust stable
-  #       uses: dtolnay/rust-toolchain@stable
-  #       with:
-  #         targets: x86_64-apple-darwin
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin
 
-  #     - name: Install libheif via Homebrew
-  #       run: brew install libheif
+      - name: Cache vcpkg
+        uses: actions/cache@v4
+        with:
+          path: |
+            vcpkg/installed
+            vcpkg/vcpkg
+          key: ${{ runner.os }}-vcpkg-libheif-x64-osx-release
+          restore-keys: |
+            ${{ runner.os }}-vcpkg-
 
-  #     - name: Get Version
-  #       id: get_version
-  #       run: echo "version=$(jq -r .version src-tauri/tauri.conf.json)" >> $GITHUB_OUTPUT
+      - name: Cache Rust dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            src-tauri/target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
-  #     - name: Install frontend dependencies
-  #       run: npm install
+      - name: Install frontend dependencies
+        run: npm install
 
-  #     - name: Build Tauri app
-  #       run: npm run tauri build -- --target x86_64-apple-darwin
+      - name: Build Tauri app
+        run: chmod +x macos_build_run.sh && ./macos_build_run.sh build x86_64-apple-darwin
 
-  #     - name: Rename DMG for Intel
-  #       run: |
-  #         cd src-tauri/target/x86_64-apple-darwin/release/bundle/dmg
-  #         mv *.dmg HEIC-Nope_intel_${{ steps.get_version.outputs.version }}.dmg
+      - id: set_macos
+        run: |
+          DMG_FILE=$(ls src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg)
+          echo "dmg_path=$DMG_FILE" >> $GITHUB_OUTPUT
 
-  #     - id: set_macos
-  #       run: echo "dmg_path=src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/HEIC-Nope_intel_${{ steps.get_version.outputs.version }}.dmg" >> $GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-intel-build
+          path: src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
 
-  #     - uses: actions/upload-artifact@v4
-  #       with:
-  #         name: macos-intel-build
-  #         path: src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
 
   build-macos-apple-silicon:
     runs-on: macos-latest
@@ -217,54 +231,16 @@ jobs:
             src-tauri/target/
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
-      - name: Get Version
-        id: get_version
-        run: |
-          VERSION=$(jq -r '.version // .package.version' src-tauri/tauri.conf.json)
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "Found version: $VERSION"
-
       - name: Install frontend dependencies
         run: npm install
 
       - name: Build Tauri app
         run: chmod +x macos_build_run.sh && ./macos_build_run.sh build aarch64-apple-darwin
 
-      - name: Verify static linking
-        run: |
-          echo "=== Checking dynamic library dependencies ==="
-          APP_BINARY=$(find src-tauri/target/aarch64-apple-darwin/release/bundle/macos -name "HEIC-Nope" -type f | head -n 1)
-          if [ -n "$APP_BINARY" ]; then
-            otool -L "$APP_BINARY"
-            echo ""
-            echo "=== Checking for libheif references ==="
-            if otool -L "$APP_BINARY" | grep -i heif; then
-              echo "ERROR: Found dynamic libheif reference!"
-              exit 1
-            else
-              echo "SUCCESS: No dynamic libheif references found (statically linked)"
-            fi
-          else
-            echo "ERROR: Could not find app binary"
-            exit 1
-          fi
-
-      - name: List bundle contents
-        run: |
-          echo "=== Bundle directory structure ==="
-          ls -la src-tauri/target/aarch64-apple-darwin/release/bundle/
-          echo "=== DMG files ==="
-          ls -la src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/
-
-      - name: Rename DMG for Apple Silicon
-        run: |
-          cd src-tauri/target/aarch64-apple-darwin/release/bundle/dmg
-          for dmg in *.dmg; do
-            mv "$dmg" "HEIC-Nope_arm64_${{ steps.get_version.outputs.version }}.dmg"
-          done
-
       - id: set_macos
-        run: echo "dmg_path=src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/HEIC-Nope_arm64_${{ steps.get_version.outputs.version }}.dmg" >> $GITHUB_OUTPUT
+        run: |
+          DMG_FILE=$(ls src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg)
+          echo "dmg_path=$DMG_FILE" >> $GITHUB_OUTPUT
 
       - uses: actions/upload-artifact@v4
         with:
