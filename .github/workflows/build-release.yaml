@@ -26,32 +26,6 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache vcpkg
-        uses: actions/cache@v4
-        with:
-          path: |
-            vcpkg/installed
-            vcpkg/vcpkg.exe
-          key: ${{ runner.os }}-vcpkg-libheif-x64-windows-static
-          restore-keys: |
-            ${{ runner.os }}-vcpkg-
-
-      - name: Cache Rust dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/bin/
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            src-tauri/target/
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-
-      - name: Get Version
-        id: get_version
-        shell: bash
-        run: echo "version=$(jq -r .version src-tauri/tauri.conf.json)" >> $GITHUB_OUTPUT
-
       - name: Install frontend dependencies
         run: npm install
 
@@ -60,7 +34,9 @@ jobs:
 
       - id: set_win
         shell: bash
-        run: echo "exe_path=src-tauri/target/release/bundle/nsis/HEIC-Nope_${{ steps.get_version.outputs.version }}_x64-setup.exe" >> $GITHUB_OUTPUT
+        run: |
+          EXE_FILE=$(ls src-tauri/target/release/bundle/nsis/*.exe)
+          echo "exe_path=$EXE_FILE" >> $GITHUB_OUTPUT
 
       - uses: actions/upload-artifact@v4
         with:
@@ -100,27 +76,6 @@ jobs:
             libappindicator3-dev \
             librsvg2-dev \
             patchelf
-
-      - name: Cache vcpkg
-        uses: actions/cache@v4
-        with:
-          path: |
-            vcpkg/installed
-            vcpkg/vcpkg
-          key: ${{ runner.os }}-vcpkg-libheif-x64-linux-release
-          restore-keys: |
-            ${{ runner.os }}-vcpkg-
-
-      - name: Cache Rust dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/bin/
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            src-tauri/target/
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Install frontend dependencies
         run: npm install
@@ -166,27 +121,6 @@ jobs:
       - name: Install build dependencies
         run: brew install nasm
 
-      - name: Cache vcpkg
-        uses: actions/cache@v4
-        with:
-          path: |
-            vcpkg/installed
-            vcpkg/vcpkg
-          key: ${{ runner.os }}-vcpkg-libheif-x64-osx-release
-          restore-keys: |
-            ${{ runner.os }}-vcpkg-
-
-      - name: Cache Rust dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/bin/
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            src-tauri/target/
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-
       - name: Install frontend dependencies
         run: npm install
 
@@ -202,7 +136,6 @@ jobs:
         with:
           name: macos-intel-build
           path: src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
-
 
   build-macos-apple-silicon:
     runs-on: macos-latest
@@ -222,26 +155,8 @@ jobs:
         with:
           targets: aarch64-apple-darwin
 
-      - name: Cache vcpkg
-        uses: actions/cache@v4
-        with:
-          path: |
-            vcpkg/installed
-            vcpkg/vcpkg
-          key: ${{ runner.os }}-vcpkg-libheif-arm64-osx-release
-          restore-keys: |
-            ${{ runner.os }}-vcpkg-
-
-      - name: Cache Rust dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/bin/
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            src-tauri/target/
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+      - name: Install build dependencies
+        run: brew install nasm
 
       - name: Install frontend dependencies
         run: npm install
@@ -267,14 +182,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref }}
-          name: "Release ${{ github.ref }}"
-          body: "Automated release ${{ github.ref }}"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
       - uses: actions/download-artifact@v4
         with:
           name: windows-build
@@ -298,11 +205,13 @@ jobs:
       - name: Upload assets to release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ github.ref_name }}
+          name: "Release ${{ github.ref_name }}"
+          body: "Automated release ${{ github.ref_name }}"
           files: |
-            dist/*.msi
+            dist/*.exe
             dist/*.deb
             dist/*.AppImage
-            dist/*_intel_*.dmg
-            dist/*_arm64_*.dmg
+            dist/*.dmg
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
