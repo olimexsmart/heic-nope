@@ -126,7 +126,7 @@ jobs:
         run: npm install
 
       - name: Build Tauri app
-        run: chmod +x build-linux.sh && ./build-linux.sh build
+        run: chmod +x build_dev_linux.sh && ./build_dev_linux.sh build
 
       - id: set_deb
         run: |
