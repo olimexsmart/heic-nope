@@ -25,13 +25,11 @@ INCLUDE_DIR="$PWD/vcpkg/installed/x64-linux-release/include"
 PKGCONFIG_DIR="$PWD/vcpkg/installed/x64-linux-release/lib/pkgconfig"
 LIB_PATH="$LIB_DIR/libheif.a"
 
-# Configure pkg-config to use vcpkg's libraries ONLY
-export PKG_CONFIG_PATH="$PKGCONFIG_DIR"
-export PKG_CONFIG_LIBDIR="$PKGCONFIG_DIR"
-export PKG_CONFIG_ALLOW_SYSTEM_CFLAGS="1"
-export PKG_CONFIG_ALLOW_SYSTEM_LIBS="1"
+# Configure pkg-config to use vcpkg's libraries AND system libraries
+# Prepend vcpkg path so it takes priority, but keep system paths
+export PKG_CONFIG_PATH="$PKGCONFIG_DIR:${PKG_CONFIG_PATH:-/usr/lib/pkgconfig:/usr/share/pkgconfig:/usr/lib/x86_64-linux-gnu/pkgconfig}"
 
-# Force static linking
+# Force static linking for libheif
 export LIBHEIF_STATIC="1"
 
 echo "Building for target: $TARGET"
