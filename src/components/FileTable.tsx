@@ -1,14 +1,28 @@
 // FileTable.js
 import { ByteFormatter } from './ByteFormatter';
-import { HeicFileInfo } from '../interfaces/HeicFileInfo';
+import { MediaFileInfo } from '../interfaces/HeicFileInfo';
 import { ConversionStatus } from '../interfaces/ConversionStatus';
 
 interface FileTableProps {
-  fileInfos: HeicFileInfo[];
+  fileInfos: MediaFileInfo[];
   fileStatuses?: Map<string, ConversionStatus>;
 }
 
 const FileTable = ({ fileInfos, fileStatuses = new Map() }: FileTableProps) => {
+  const getTypeBadge = (kind: string) => {
+    const label = kind === "mov" ? "MOV" : kind === "heic" ? "HEIC" : "UNKNOWN";
+    const variant = kind === "mov" ? "info" : "warning";
+
+    return <span className={`badge text-bg-${variant} media-type-badge`}>{label}</span>;
+  };
+
+  const getTargetBadge = (kind: string) => {
+    const label = kind === "mov" ? "MP4" : "JPG";
+    const variant = kind === "mov" ? "success" : "secondary";
+
+    return <span className={`badge text-bg-${variant} media-type-badge`}>{label}</span>;
+  };
+
   const getStatusIcon = (fileName: string) => {
     const status: ConversionStatus = fileStatuses.get(fileName) ?? 'idle';
 
@@ -32,6 +46,8 @@ const FileTable = ({ fileInfos, fileStatuses = new Map() }: FileTableProps) => {
         <thead className="sticky-top table-secondary">
           <tr>
             <th>Name</th>
+            <th>Type</th>
+            <th>Target</th>
             <th>Size</th>
             <th>Resolution</th>
             <th>Status</th>
@@ -39,10 +55,12 @@ const FileTable = ({ fileInfos, fileStatuses = new Map() }: FileTableProps) => {
         </thead>
         <tbody>
           {fileInfos.map((row) => (
-            <tr key={row.name}>
+            <tr key={row.full_path}>
               <td>{row.name}</td>
+              <td>{getTypeBadge(row.media_kind)}</td>
+              <td>{getTargetBadge(row.media_kind)}</td>
               <td><ByteFormatter bytes={row.size_bytes} decimals={1} /></td>
-              <td>{row.resolution[0]}x{row.resolution[1]}</td>
+              <td>{row.resolution[0] > 0 ? `${row.resolution[0]}x${row.resolution[1]}` : 'n/a'}</td>
               <td className="text-center">{getStatusIcon(row.full_path)}</td>
             </tr>
           ))}

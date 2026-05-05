@@ -38,6 +38,11 @@ else
     exit 1
 fi
 
+FFMPEG_SOURCE="$PWD/vcpkg/installed/$VCPKGRS_TRIPLET/tools/ffmpeg/ffmpeg"
+FFPROBE_SOURCE="$PWD/vcpkg/installed/$VCPKGRS_TRIPLET/tools/ffmpeg/ffprobe"
+FFMPEG_TARGET="$PWD/src-tauri/bin/ffmpeg"
+FFPROBE_TARGET="$PWD/src-tauri/bin/ffprobe"
+
 export VCPKGRS_DYNAMIC="0"
 export APPLE_SIGNING_IDENTITY="-"
 
@@ -76,6 +81,31 @@ if [ ! -f "$LIB_PATH" ]; then
 else
     echo "libheif already installed."
 fi
+
+# Install ffmpeg if not already installed and copy the runtime binary into the app resources
+if [ ! -f "$FFMPEG_SOURCE" ]; then
+    echo "Installing ffmpeg:$VCPKGRS_TRIPLET..."
+    cd vcpkg
+    ./vcpkg install "ffmpeg[ffmpeg,ffprobe]:$VCPKGRS_TRIPLET"
+    cd ..
+else
+    echo "ffmpeg already installed."
+fi
+
+if [ ! -f "$FFMPEG_SOURCE" ] || [ ! -f "$FFPROBE_SOURCE" ]; then
+    echo "ERROR: ffmpeg binaries not found at $FFMPEG_SOURCE and/or $FFPROBE_SOURCE"
+    exit 1
+fi
+
+mkdir -p "$PWD/src-tauri/bin"
+cp "$FFMPEG_SOURCE" "$FFMPEG_TARGET"
+cp "$FFPROBE_SOURCE" "$FFPROBE_TARGET"
+chmod +x "$FFMPEG_TARGET"
+chmod +x "$FFPROBE_TARGET"
+export HEIC_NOPE_FFMPEG="$FFMPEG_TARGET"
+export HEIC_NOPE_FFPROBE="$FFPROBE_TARGET"
+echo "Bundled ffmpeg binary: $FFMPEG_TARGET"
+echo "Bundled ffprobe binary: $FFPROBE_TARGET"
 
 # Verify static library exists
 if [ ! -f "$LIB_PATH" ]; then

@@ -101,10 +101,12 @@ useEffect(() => {
               </div>
             </div>
             {/* QUALITY */}
-            {/* TODO display the selected number */}
-            <label htmlFor="qualityRange" className="form-label">Quality {quality}% (100% is best quality)</label>
+            <label htmlFor="qualityRange" className="form-label">JPEG quality {quality}%</label>
             <input type="range" className="form-range" min="0" max="100" step={5} id="qualityRange"
               value={quality} onChange={(e) => setQuality(Number(e.target.value))}></input>
+            <div className="form-text text-light-emphasis">
+              Used for HEIC / HEIF files only. MOV files are converted to MP4 with the default video profile.
+            </div>
             {/* CONCURRENT JOBS */}
             <label htmlFor="jobsRange" className="form-label">Concurrent Jobs: {nJobs} ({maxJobs} is max)</label>
             <input type="range" className="form-range" min="1" max={maxJobs} step={1} id="jobsRange"

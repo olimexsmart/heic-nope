@@ -1,9 +1,11 @@
-import { ConversionStatus } from "./ConversionStatus";
+export type MediaKind = "heic" | "mov" | "unknown";
 
-export interface HeicFileInfo {
+export interface MediaFileInfo {
   full_path: string,
   name: string,
   size_bytes: number,
   resolution: [number, number],
-  status: ConversionStatus
+  media_kind: MediaKind
 }
+
+export type HeicFileInfo = MediaFileInfo;

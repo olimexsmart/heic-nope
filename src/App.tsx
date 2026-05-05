@@ -1,13 +1,12 @@
-// Refactored to use Map for fileInfos to prevent duplicate files
 import "./App.css";
 import 'bootstrap-icons/font/bootstrap-icons.css';
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AggregateInfoRow } from "./components/AggregateInfoRow";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import { dirname, join } from "@tauri-apps/api/path";
-import { HeicFileInfo } from "./interfaces/HeicFileInfo";
+import { MediaFileInfo, MediaKind } from "./interfaces/HeicFileInfo";
 import FileTable from "./components/FileTable";
 import { IconButton } from "./components/IconButton";
 import { ConversionSettingsModal } from "./components/ConversionSettingsModal";
@@ -31,9 +30,32 @@ interface ProgressUpdate {
 }
 
 function App() {
-  const [fileInfos, setFileInfos] = useState<Map<string, HeicFileInfo>>(new Map());
+  const [fileInfos, setFileInfos] = useState<Map<string, MediaFileInfo>>(new Map());
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [fileStatuses, setFileStatuses] = useState<Map<string, ConversionStatus>>(new Map());
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let active = true;
+
+    listen<ProgressUpdate>('conversion-progress', (event) => {
+      const { filename, status } = event.payload;
+      setFileStatuses(prev => new Map(prev).set(filename, status));
+    }).then((dispose) => {
+      if (active) {
+        unlisten = dispose;
+      } else {
+        dispose();
+      }
+    });
+
+    return () => {
+      active = false;
+      if (unlisten) {
+        unlisten();
+      }
+    };
+  }, []);
 
   function clearSelection() {
     setFileInfos(new Map());
@@ -42,7 +64,7 @@ function App() {
 
   function resetFileStatus() {
     setFileStatuses((prev) => {
-      const updated = new Map<string, ConversionStatus>(); // Adjust types as needed
+      const updated = new Map<string, ConversionStatus>();
       prev.forEach((_, key) => updated.set(key, 'idle'));
       return updated;
     });
@@ -54,19 +76,18 @@ function App() {
       directory: false,
       filters: [
         {
-          name: 'Only HEIC',
-          extensions: ['heic', 'HEIC']
+          name: 'HEIC / HEIF / MOV',
+          extensions: ['heic', 'heif', 'mov', 'HEIC', 'HEIF', 'MOV']
         }
       ]
     });
-    // Do something only is some files were selected
+
     if (temp) {
-      let newFilesInfo: HeicFileInfo[] = await invoke("get_heic_file_infos", { paths: temp })
+      const newFilesInfo: MediaFileInfo[] = await invoke("get_media_file_infos", { paths: temp });
 
       setFileInfos((prev) => {
         const updated = new Map(prev);
         newFilesInfo.forEach(file => {
-          // Use full_path as unique key to prevent duplicates
           updated.set(file.full_path, file);
         });
         return updated;
@@ -79,12 +100,12 @@ function App() {
 
 
   async function settingsConfirmed(settings: ConversionSettings) {
-    setIsModalOpen(false); // Close modal
-    resetFileStatus()
+    setIsModalOpen(false);
+    resetFileStatus();
 
     const fileNames = await Promise.all(Array.from(fileInfos.values()).map(async (hfi) => {
-      const newExt = '.jpg';
-      const fullName = hfi.name.replace(/\.[^.]+$/, newExt);
+      const newExt = targetExtension(hfi.media_kind);
+      const fullName = `${hfi.name.replace(/\.[^.]+$/, "")}${newExt}`;
       const outFullPath = settings.outputDir
         ? await join(settings.outputDir, fullName)
         : await join(await dirname(hfi.full_path), fullName);
@@ -102,13 +123,24 @@ function App() {
       quality: settings.quality
     } as ConversionBundle
 
+    try {
+      const result = await invoke<string>("convert_media_task", { toConvert: cb });
+      console.info(result);
+    } catch (error) {
+      console.error("Conversion failed:", error);
+      throw error;
+    }
+  }
 
-    listen<ProgressUpdate>('conversion-progress', (event) => {
-      const { filename, status } = event.payload;
-      setFileStatuses(prev => new Map(prev).set(filename, status));
-    });
-
-    await invoke("convert_image_task", { toConvert: cb });
+  function targetExtension(kind: MediaKind) {
+    switch (kind) {
+      case "mov":
+        return ".mp4";
+      case "heic":
+      case "unknown":
+      default:
+        return ".jpg";
+    }
   }
 
 

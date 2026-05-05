@@ -1,8 +1,8 @@
-import { HeicFileInfo } from "../interfaces/HeicFileInfo"
+import { MediaFileInfo } from "../interfaces/HeicFileInfo"
 import { ByteFormatter } from "./ByteFormatter"
 
 
-export const AggregateInfoRow = ({ fileInfos, className }: { fileInfos: HeicFileInfo[], className: string }) => {
+export const AggregateInfoRow = ({ fileInfos, className }: { fileInfos: MediaFileInfo[], className: string }) => {
   if(fileInfos.length === 0) return (<div></div>)
 
   let allBytes = fileInfos.reduce((acc, o) => acc + o.size_bytes, 0)
