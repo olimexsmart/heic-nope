@@ -1,45 +1,11 @@
+use crate::image_conversion::convert_heic_to_jpeg;
 use crate::ffmpeg::convert_mov_to_mp4;
 use crate::media::detect_media_kind;
 use crate::types::{
     ConversionBundle, ConversionPair, ConversionStatus, DynError, ProgressUpdate,
 };
 use futures::stream::{self, StreamExt};
-use image::{ImageBuffer, RgbImage};
-use libheif_rs::{ColorSpace, HeifContext, LibHeif, RgbChroma};
-use std::fs::File;
 use tauri::{async_runtime, AppHandle, Emitter};
-
-fn convert_heic_to_jpeg(pair: &ConversionPair, quality: u8) -> Result<(), DynError> {
-    // Load the HEIC image from disk before decoding it to RGB.
-    let ctx = HeifContext::read_from_file(&pair.input_path)?;
-    // Grab the primary image handle because the app only converts the main frame.
-    let handle = ctx.primary_image_handle()?;
-
-    // Decode the image into an RGB buffer that the JPEG encoder can consume.
-    let lib_heif = LibHeif::new();
-    let image = lib_heif.decode(&handle, ColorSpace::Rgb(RgbChroma::Rgb), None)?;
-
-    // libheif exposes the decoded planes in a structure we need to flatten.
-    let planes = image.planes();
-    let interleaved = planes
-        .interleaved
-        .as_ref()
-        .ok_or("Expected interleaved RGB data, but found none")?;
-
-    // Convert the raw image dimensions and pixels into an ImageBuffer.
-    let width = interleaved.width as u32;
-    let height = interleaved.height as u32;
-    let data = interleaved.data.to_vec();
-
-    let buffer: RgbImage = ImageBuffer::from_raw(width, height, data)
-        .ok_or("Failed to convert raw interleaved data into ImageBuffer")?;
-
-    let file = File::create(&pair.output_path)?;
-    // Encode the RGB buffer into a JPEG with the requested quality.
-    image::codecs::jpeg::JpegEncoder::new_with_quality(file, quality).encode_image(&buffer)?;
-
-    Ok(())
-}
 
 fn convert_media(pair: ConversionPair, quality: u8, ffmpeg_path: std::path::PathBuf) -> Result<(), DynError> {
     // Route by the detected source type so one queue can handle images and video together.

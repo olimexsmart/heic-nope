@@ -1,4 +1,5 @@
 mod conversion;
+mod image_conversion;
 mod ffmpeg;
 mod media;
 mod types;
