@@ -46,10 +46,11 @@ def inspect(binary, helper=False, appimage_root=None):
             require(not re.search(r"(heif|de265|x265|avcodec|avformat|avutil|avfilter|swscale|swresample)", dependency),
                     f"Media dependency must be static in {binary}: {dependency}")
             if helper:
-                require(re.fullmatch(r"(?:lib(?:c|m|pthread|dl|rt|stdc\+\+|gcc_s|z)\.so(?:\.[0-9]+)*|ld-linux[^/]*)", dependency),
+                require(re.fullmatch(r"(?:lib(?:c|m|mvec|pthread|dl|rt|stdc\+\+|gcc_s|z)\.so(?:\.[0-9]+)*|ld-linux[^/]*)", dependency),
                         f"Unexpected helper dependency in {binary}: {dependency}")
             elif appimage_root is not None:
-                baseline = re.fullmatch(r"(?:lib(?:c|m|pthread|dl|rt|stdc\+\+|gcc_s|resolv|util)\.so(?:\.[0-9]+)*|ld-linux[^/]*)", dependency)
+                # libmvec is glibc's vector math library and stays with the host libc.
+                baseline = re.fullmatch(r"(?:lib(?:c|m|mvec|pthread|dl|rt|stdc\+\+|gcc_s|resolv|util)\.so(?:\.[0-9]+)*|ld-linux[^/]*)", dependency)
                 require(baseline or any(appimage_root.rglob(dependency)),
                         f"AppImage is missing a direct application dependency: {dependency}")
         require(not re.search(r"(?:RPATH|RUNPATH).*\[.*(?:vcpkg|/home/runner|/Users/runner)", metadata),
