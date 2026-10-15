@@ -16,7 +16,7 @@ jobs:
   validate-release:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Check release tag matches application version
         if: startsWith(github.ref, 'refs/tags/')
         env:
@@ -35,11 +35,11 @@ jobs:
     outputs:
       windows_exe: ${{ steps.set_win.outputs.exe_path }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24.x'
 
@@ -73,7 +73,7 @@ jobs:
           EXE_FILE=$(ls src-tauri/target/release/bundle/nsis/*.exe)
           echo "exe_path=$EXE_FILE" >> $GITHUB_OUTPUT
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: windows-build
           if-no-files-found: error
@@ -86,11 +86,11 @@ jobs:
       ubuntu_deb: ${{ steps.set_deb.outputs.deb_path }}
       ubuntu_appimage: ${{ steps.set_appimage.outputs.appimage_path }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24.x'
 
@@ -142,10 +142,11 @@ jobs:
           APPIMAGE_FILE=$(ls src-tauri/target/release/bundle/appimage/*.AppImage)
           echo "appimage_path=$APPIMAGE_FILE" >> $GITHUB_OUTPUT
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ubuntu-build
           if-no-files-found: error
+          # The shared bundle/ root preserves deb/ and appimage/ in the archive.
           path: |
             src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/appimage/*.AppImage
@@ -156,11 +157,11 @@ jobs:
     outputs:
       macos_dmg: ${{ steps.set_macos.outputs.dmg_path }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24.x'
 
@@ -191,7 +192,7 @@ jobs:
           DMG_FILE=$(ls src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg)
           echo "dmg_path=$DMG_FILE" >> $GITHUB_OUTPUT
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: macos-intel-build
           if-no-files-found: error
@@ -203,11 +204,11 @@ jobs:
     outputs:
       macos_dmg: ${{ steps.set_macos.outputs.dmg_path }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24.x'
 
@@ -238,7 +239,7 @@ jobs:
           DMG_FILE=$(ls src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg)
           echo "dmg_path=$DMG_FILE" >> $GITHUB_OUTPUT
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: macos-apple-silicon-build
           if-no-files-found: error
@@ -251,30 +252,48 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: windows-build
           path: dist/
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: ubuntu-build
           path: dist/
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: macos-intel-build
           path: dist/
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: macos-apple-silicon-build
           path: dist/
 
+      - name: Check release assets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          expected = {
+              'dist/*.exe': 1,
+              'dist/deb/*.deb': 1,
+              'dist/appimage/*.AppImage': 1,
+              'dist/*.dmg': 2,
+          }
+          for pattern, count in expected.items():
+              files = sorted(Path('.').glob(pattern))
+              if len(files) != count or any(not f.is_file() or f.stat().st_size == 0 for f in files):
+                  raise SystemExit(f'Expected {count} non-empty release assets for {pattern}, found {files}')
+              for asset in files:
+                  print(f'{asset} ({asset.stat().st_size} bytes)')
+          PY
+
       - name: Upload assets to release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           name: "Release ${{ github.ref_name }}"
@@ -285,8 +304,8 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             dist/*.exe
-            dist/*.deb
-            dist/*.AppImage
+            dist/deb/*.deb
+            dist/appimage/*.AppImage
             dist/*.dmg
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
