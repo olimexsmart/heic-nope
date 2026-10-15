@@ -14,66 +14,35 @@ pub fn resolve_ffprobe_binary(app_handle: &AppHandle) -> PathBuf {
 }
 
 fn resolve_tool_binary(app_handle: &AppHandle, env_var: &str, tool_name: &str) -> PathBuf {
-    // Prefer an explicit override, then the bundled app resource, then dev-time fallbacks.
-    if let Ok(explicit_path) = std::env::var(env_var) {
-        // The user or build script told us exactly where the binary lives.
-        let path = PathBuf::from(explicit_path);
-        if path.is_file() {
-            return path;
-        }
-    }
-
-    // Resource paths need to work for packaged app builds on every platform.
-    let candidate_names = if cfg!(windows) {
-        [
-            format!("{tool_name}.exe"),
-            format!("bin/{tool_name}.exe"),
-            tool_name.to_string(),
-            format!("bin/{tool_name}"),
-        ]
+    let executable_name = if cfg!(windows) {
+        format!("{tool_name}.exe")
     } else {
-        [
-            tool_name.to_string(),
-            format!("bin/{tool_name}"),
-            format!("{tool_name}.exe"),
-            format!("bin/{tool_name}.exe"),
-        ]
+        tool_name.to_string()
     };
+    let resource = app_handle
+        .path()
+        .resolve(format!("bin/{executable_name}"), BaseDirectory::Resource)
+        .expect("application resource directory is unavailable");
 
-    // Tauri resources are the preferred runtime location in packaged builds.
-    for candidate in &candidate_names {
-        if let Ok(path) = app_handle.path().resolve(candidate, BaseDirectory::Resource) {
+    if cfg!(debug_assertions) {
+        if let Ok(explicit_path) = std::env::var(env_var) {
+            let path = PathBuf::from(explicit_path);
             if path.is_file() {
                 return path;
             }
         }
-    }
-
-    // Developer builds often leave the binaries next to the source tree instead.
-    for candidate in dev_tool_candidates(tool_name) {
-        if candidate.is_file() {
-            return candidate;
-        }
-    }
-
-    // Fall back to the directory containing the current executable.
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            for candidate in &candidate_names {
-                let path = dir.join(candidate);
-                if path.is_file() {
-                    return path;
+        if !resource.is_file() {
+            for candidate in dev_tool_candidates(tool_name) {
+                if candidate.is_file() {
+                    return candidate;
                 }
             }
         }
     }
 
-    // Return the platform-specific name so the eventual error mentions the missing binary.
-    PathBuf::from(if cfg!(windows) {
-        format!("{tool_name}.exe")
-    } else {
-        tool_name.to_string()
-    })
+    // Release builds use only the packaged resource, even if it is missing.
+    // Never hide packaging failures by searching the working directory or PATH.
+    resource
 }
 
 fn dev_tool_candidates(tool_name: &str) -> Vec<PathBuf> {
@@ -105,6 +74,7 @@ fn dev_tool_candidates(tool_name: &str) -> Vec<PathBuf> {
         "arm64-osx-release",
         "x64-osx-release",
         "x64-linux-release",
+        "x64-windows-static-release",
         "x64-windows-static",
     ];
 
@@ -178,6 +148,8 @@ pub fn convert_mov_to_mp4(pair: &ConversionPair, ffmpeg_path: &Path) -> Result<(
     let transcode_result = run_ffmpeg(
         &[
             "-y",
+            "-protocol_whitelist",
+            "file",
             "-i",
             input_path,
             "-map",
@@ -200,6 +172,8 @@ pub fn convert_mov_to_mp4(pair: &ConversionPair, ffmpeg_path: &Path) -> Result<(
             "160k",
             "-movflags",
             "+faststart",
+            "-protocol_whitelist",
+            "file",
             output_path,
         ],
         ffmpeg_path,
@@ -213,6 +187,8 @@ pub fn convert_mov_to_mp4(pair: &ConversionPair, ffmpeg_path: &Path) -> Result<(
     let fallback_result = run_ffmpeg(
         &[
             "-y",
+            "-protocol_whitelist",
+            "file",
             "-i",
             input_path,
             "-map",
@@ -231,6 +207,8 @@ pub fn convert_mov_to_mp4(pair: &ConversionPair, ffmpeg_path: &Path) -> Result<(
             "aac",
             "-movflags",
             "+faststart",
+            "-protocol_whitelist",
+            "file",
             output_path,
         ],
         ffmpeg_path,

@@ -1,6 +1,6 @@
 mod conversion;
-mod image_conversion;
 mod ffmpeg;
+mod image_conversion;
 mod media;
 mod types;
 
@@ -13,7 +13,23 @@ pub fn run() {
     // Register the commands that the frontend invokes through Tauri.
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+                .on_navigation(|url| {
+                    let bundled = (url.scheme() == "tauri" && url.host_str() == Some("localhost"))
+                        || (matches!(url.scheme(), "http" | "https")
+                            && url.host_str() == Some("tauri.localhost")
+                            && url.port().is_none());
+                    let development = cfg!(debug_assertions)
+                        && url.scheme() == "http"
+                        && url.host_str() == Some("localhost")
+                        && url.port() == Some(1420);
+                    bundled || development
+                })
+                .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+                .build()?;
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             get_media_file_infos,
             convert_media_task,

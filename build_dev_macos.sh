@@ -1,4 +1,6 @@
 #!/bin/bash
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
 
 # Check if command argument is provided
 if [ $# -eq 0 ]; then
@@ -43,8 +45,8 @@ FFPROBE_SOURCE="$PWD/vcpkg/installed/$VCPKGRS_TRIPLET/tools/ffmpeg/ffprobe"
 FFMPEG_TARGET="$PWD/src-tauri/bin/ffmpeg"
 FFPROBE_TARGET="$PWD/src-tauri/bin/ffprobe"
 
-export VCPKGRS_DYNAMIC="0"
-export APPLE_SIGNING_IDENTITY="-"
+unset VCPKGRS_DYNAMIC
+export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
 
 # Configure pkg-config to use vcpkg's libraries ONLY
 export PKG_CONFIG_PATH="$PKGCONFIG_DIR"
@@ -53,7 +55,7 @@ export PKG_CONFIG_ALLOW_SYSTEM_CFLAGS="1"
 export PKG_CONFIG_ALLOW_SYSTEM_LIBS="1"
 
 # Force static linking
-export LIBHEIF_STATIC="1"
+export SYSTEM_DEPS_LIBHEIF_LINK="static"
 
 echo "Building for target: $TARGET"
 echo "Using vcpkg triplet: $VCPKGRS_TRIPLET"
@@ -72,25 +74,8 @@ else
     echo "vcpkg already bootstrapped."
 fi
 
-# Install libheif if not already installed
-if [ ! -f "$LIB_PATH" ]; then
-    echo "Installing libheif:$VCPKGRS_TRIPLET..."
-    cd vcpkg
-    ./vcpkg install libheif:$VCPKGRS_TRIPLET
-    cd ..
-else
-    echo "libheif already installed."
-fi
-
-# Install ffmpeg if not already installed and copy the runtime binary into the app resources
-if [ ! -f "$FFMPEG_SOURCE" ]; then
-    echo "Installing ffmpeg:$VCPKGRS_TRIPLET..."
-    cd vcpkg
-    ./vcpkg install "ffmpeg[ffmpeg,ffprobe]:$VCPKGRS_TRIPLET"
-    cd ..
-else
-    echo "ffmpeg already installed."
-fi
+# Always reconcile the requested features, including ffprobe on existing setups.
+"$VCPKG_ROOT/vcpkg" install "libheif:$VCPKGRS_TRIPLET" "ffmpeg[ffmpeg,ffprobe]:$VCPKGRS_TRIPLET"
 
 if [ ! -f "$FFMPEG_SOURCE" ] || [ ! -f "$FFPROBE_SOURCE" ]; then
     echo "ERROR: ffmpeg binaries not found at $FFMPEG_SOURCE and/or $FFPROBE_SOURCE"
@@ -102,6 +87,8 @@ cp "$FFMPEG_SOURCE" "$FFMPEG_TARGET"
 cp "$FFPROBE_SOURCE" "$FFPROBE_TARGET"
 chmod +x "$FFMPEG_TARGET"
 chmod +x "$FFPROBE_TARGET"
+# Resource executables need signatures too, including on Apple Silicon.
+codesign --force --sign "$APPLE_SIGNING_IDENTITY" "$FFMPEG_TARGET" "$FFPROBE_TARGET"
 export HEIC_NOPE_FFMPEG="$FFMPEG_TARGET"
 export HEIC_NOPE_FFPROBE="$FFPROBE_TARGET"
 echo "Bundled ffmpeg binary: $FFMPEG_TARGET"
@@ -115,19 +102,15 @@ fi
 
 echo "Found static library: $LIB_PATH"
 
-# Verify pkg-config can find libheif
-if [ -f "$PKGCONFIG_DIR/libheif.pc" ]; then
-    echo "Found pkg-config file: $PKGCONFIG_DIR/libheif.pc"
-    echo "Testing pkg-config:"
-    pkg-config --modversion libheif || echo "Warning: pkg-config test failed"
-else
-    echo "Warning: pkg-config file not found at $PKGCONFIG_DIR/libheif.pc"
-fi
-
-# Clean previous builds to ensure fresh linking
-echo "Cleaning previous builds..."
-cargo clean --manifest-path src-tauri/Cargo.toml
+# Missing metadata or private static dependencies must fail the build.
+test -f "$PKGCONFIG_DIR/libheif.pc"
+pkg-config --modversion libheif
+pkg-config --static --libs libheif
 
 # Build application
 echo "Running npm run tauri $COMMAND with target $TARGET..."
-npm run tauri $COMMAND -- --target $TARGET
+if [ "$COMMAND" = "build" ]; then
+    npm run tauri build -- --target "$TARGET" -- --locked
+else
+    npm run tauri dev -- --target "$TARGET"
+fi

@@ -36,6 +36,7 @@ fn probe_mov_resolution(path_str: &str, ffprobe_path: &Path) -> (u32, u32) {
     // ffprobe reports the primary video stream dimensions; that is what we surface in the table.
     // This is intentionally separate from conversion so file discovery stays fast and cheap.
     let output = std::process::Command::new(ffprobe_path)
+        .args(["-protocol_whitelist", "file"])
         .arg("-v")
         .arg("error")
         .arg("-select_streams")

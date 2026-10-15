@@ -1,4 +1,6 @@
 #!/bin/bash
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
 
 # Check if command argument is provided
 if [ $# -eq 0 ]; then
@@ -18,7 +20,7 @@ fi
 # Set environment variables
 export VCPKG_ROOT="$PWD/vcpkg"
 export VCPKGRS_TRIPLET="x64-linux-release"
-export VCPKGRS_DYNAMIC="0"
+unset VCPKGRS_DYNAMIC
 
 LIB_DIR="$PWD/vcpkg/installed/x64-linux-release/lib"
 INCLUDE_DIR="$PWD/vcpkg/installed/x64-linux-release/include"
@@ -34,7 +36,7 @@ FFPROBE_TARGET="$PWD/src-tauri/bin/ffprobe"
 export PKG_CONFIG_PATH="$PKGCONFIG_DIR:${PKG_CONFIG_PATH:-/usr/lib/pkgconfig:/usr/share/pkgconfig:/usr/lib/x86_64-linux-gnu/pkgconfig}"
 
 # Force static linking for libheif
-export LIBHEIF_STATIC="1"
+export SYSTEM_DEPS_LIBHEIF_LINK="static"
 
 echo "Building for target: $TARGET"
 echo "Using vcpkg triplet: $VCPKGRS_TRIPLET"
@@ -53,25 +55,8 @@ else
     echo "vcpkg already bootstrapped."
 fi
 
-# Install libheif if not already installed
-if [ ! -f "$LIB_PATH" ]; then
-    echo "Installing libheif:$VCPKGRS_TRIPLET..."
-    cd vcpkg
-    ./vcpkg install libheif:$VCPKGRS_TRIPLET
-    cd ..
-else
-    echo "libheif already installed."
-fi
-
-# Install ffmpeg if not already installed and copy the runtime binary into the app resources
-if [ ! -f "$FFMPEG_SOURCE" ]; then
-    echo "Installing ffmpeg:$VCPKGRS_TRIPLET..."
-    cd vcpkg
-    ./vcpkg install "ffmpeg[ffmpeg,ffprobe]:$VCPKGRS_TRIPLET"
-    cd ..
-else
-    echo "ffmpeg already installed."
-fi
+# Always reconcile the requested features, including ffprobe on existing setups.
+"$VCPKG_ROOT/vcpkg" install "libheif:$VCPKGRS_TRIPLET" "ffmpeg[ffmpeg,ffprobe]:$VCPKGRS_TRIPLET"
 
 if [ ! -f "$FFMPEG_SOURCE" ] || [ ! -f "$FFPROBE_SOURCE" ]; then
     echo "ERROR: ffmpeg binary not found at $FFMPEG_SOURCE"
@@ -96,19 +81,15 @@ fi
 
 echo "Found static library: $LIB_PATH"
 
-# Verify pkg-config can find libheif
-if [ -f "$PKGCONFIG_DIR/libheif.pc" ]; then
-    echo "Found pkg-config file: $PKGCONFIG_DIR/libheif.pc"
-    echo "Testing pkg-config:"
-    pkg-config --modversion libheif || echo "Warning: pkg-config test failed"
-else
-    echo "Warning: pkg-config file not found at $PKGCONFIG_DIR/libheif.pc"
-fi
-
-# Clean previous builds to ensure fresh linking
-echo "Cleaning previous builds..."
-cargo clean --manifest-path src-tauri/Cargo.toml
+# Missing metadata or private static dependencies must fail the build.
+test -f "$PKGCONFIG_DIR/libheif.pc"
+pkg-config --modversion libheif
+pkg-config --static --libs libheif
 
 # Build application
 echo "Running npm run tauri $COMMAND..."
-npm run tauri $COMMAND
+if [ "$COMMAND" = "build" ]; then
+    npm run tauri build -- -- --locked
+else
+    npm run tauri dev
+fi
