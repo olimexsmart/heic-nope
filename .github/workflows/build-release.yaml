@@ -38,9 +38,7 @@ jobs:
             target: x86_64-pc-windows-msvc
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
-          - os: macos-15-intel
-            target: x86_64-apple-darwin
-          - os: macos-26
+          - os: macos-15
             target: aarch64-apple-darwin
     runs-on: ${{ matrix.os }}
     steps:
@@ -151,7 +149,7 @@ jobs:
           from pathlib import Path
           import tomllib
           version = tomllib.loads(Path('Cargo.toml').read_text())['package']['version']
-          targets = ['x86_64-pc-windows-msvc.zip', 'x86_64-unknown-linux-gnu.tar.gz', 'aarch64-apple-darwin.zip', 'x86_64-apple-darwin.zip']
+          targets = ['x86_64-pc-windows-msvc.zip', 'x86_64-unknown-linux-gnu.tar.gz', 'aarch64-apple-darwin.zip']
           expected = {f'HEIC-Nope_{version}_{target}' for target in targets}
           assets = list(Path('dist').iterdir())
           assert {asset.name for asset in assets} == expected, assets
