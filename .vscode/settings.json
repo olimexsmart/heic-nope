@@ -6,6 +6,7 @@
     "Luca",
     "Olivieri",
     "serde",
-    "Tauri"
+    "egui",
+    "eframe"
   ]
 }

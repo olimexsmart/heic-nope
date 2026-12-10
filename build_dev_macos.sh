@@ -42,8 +42,8 @@ fi
 
 FFMPEG_SOURCE="$PWD/vcpkg/installed/$VCPKGRS_TRIPLET/tools/ffmpeg/ffmpeg"
 FFPROBE_SOURCE="$PWD/vcpkg/installed/$VCPKGRS_TRIPLET/tools/ffmpeg/ffprobe"
-FFMPEG_TARGET="$PWD/src-tauri/bin/ffmpeg"
-FFPROBE_TARGET="$PWD/src-tauri/bin/ffprobe"
+FFMPEG_TARGET="$PWD/bin/ffmpeg"
+FFPROBE_TARGET="$PWD/bin/ffprobe"
 
 unset VCPKGRS_DYNAMIC
 export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
@@ -82,7 +82,7 @@ if [ ! -f "$FFMPEG_SOURCE" ] || [ ! -f "$FFPROBE_SOURCE" ]; then
     exit 1
 fi
 
-mkdir -p "$PWD/src-tauri/bin"
+mkdir -p "$PWD/bin"
 cp "$FFMPEG_SOURCE" "$FFMPEG_TARGET"
 cp "$FFPROBE_SOURCE" "$FFPROBE_TARGET"
 chmod +x "$FFMPEG_TARGET"
@@ -107,10 +107,10 @@ test -f "$PKGCONFIG_DIR/libheif.pc"
 pkg-config --modversion libheif
 pkg-config --static --libs libheif
 
-# Build application
-echo "Running npm run tauri $COMMAND with target $TARGET..."
+# Build the native Rust application and portable release archive.
 if [ "$COMMAND" = "build" ]; then
-    npm run tauri build -- --target "$TARGET" -- --locked
+    cargo build --release --locked --target "$TARGET"
+    python3 scripts/package.py "$TARGET"
 else
-    npm run tauri dev -- --target "$TARGET"
+    cargo run --locked --target "$TARGET"
 fi

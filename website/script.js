@@ -11,7 +11,7 @@ const translations = {
     formats: "Converts HEIC to JPEG and MOV to MP4",
     downloads: "Download HEIC-Nope",
     downloadFor: "Download HEIC-Nope for {platform}",
-    windowsInstaller: "x64 EXE Installer",
+    windowsInstaller: "x64 portable ZIP",
   },
   it: {
     title: "HEIC-Nope — Foto e video dell’iPhone, senza complicazioni.",
@@ -25,7 +25,7 @@ const translations = {
     formats: "Converte HEIC in JPEG e MOV in MP4",
     downloads: "Scarica HEIC-Nope",
     downloadFor: "Scarica HEIC-Nope per {platform}",
-    windowsInstaller: "Installer EXE x64",
+    windowsInstaller: "ZIP portatile x64",
   },
   fr: {
     title: "HEIC-Nope — Les photos et vidéos de l’iPhone, en toute simplicité.",
@@ -39,7 +39,7 @@ const translations = {
     formats: "Convertit HEIC en JPEG et MOV en MP4",
     downloads: "Télécharger HEIC-Nope",
     downloadFor: "Télécharger HEIC-Nope pour {platform}",
-    windowsInstaller: "Installateur EXE x64",
+    windowsInstaller: "ZIP portable x64",
   },
   de: {
     title: "HEIC-Nope — iPhone-Fotos und -Videos, ganz einfach.",
@@ -53,7 +53,7 @@ const translations = {
     formats: "Konvertiert HEIC zu JPEG und MOV zu MP4",
     downloads: "HEIC-Nope herunterladen",
     downloadFor: "HEIC-Nope für {platform} herunterladen",
-    windowsInstaller: "x64 EXE-Installer",
+    windowsInstaller: "x64 portables ZIP",
   },
 };
 
@@ -83,14 +83,14 @@ languageSelect.addEventListener("change", () => setLanguage(languageSelect.value
 // Always start in English, including when the browser restores form values.
 setLanguage("en");
 
-// Direct v1.1.0 links in the HTML work without JavaScript. When GitHub is
+// Direct versioned links in the HTML work without JavaScript. When GitHub is
 // available, resolve the actual latest release assets instead of guessing names.
 const repository = "olimexsmart/heic-nope";
 const assetMatchers = {
-  windows: (name) => /(?:x64|x86_64).*setup\.exe$/i.test(name),
-  "mac-arm": (name) => /(?:aarch64|arm64)\.dmg$/i.test(name),
-  "mac-intel": (name) => /(?:x64|x86_64)\.dmg$/i.test(name),
-  linux: (name) => /(?:amd64|x86_64|x64)\.AppImage$/i.test(name),
+  windows: (name) => /_x86_64-pc-windows-msvc\.zip$/i.test(name),
+  "mac-arm": (name) => /_aarch64-apple-darwin\.zip$/i.test(name),
+  "mac-intel": (name) => /_x86_64-apple-darwin\.zip$/i.test(name),
+  linux: (name) => /_x86_64-unknown-linux-gnu\.tar\.gz$/i.test(name),
 };
 
 async function updateDownloads() {

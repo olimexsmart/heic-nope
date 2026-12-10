@@ -16,7 +16,7 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def inspect(binary, helper=False, appimage_root=None):
+def inspect(binary, helper=False):
     print(f"Inspecting {binary}", flush=True)
     if sys.platform == "darwin":
         # Media libraries are static; only Apple system libraries/frameworks are allowed.
@@ -48,11 +48,9 @@ def inspect(binary, helper=False, appimage_root=None):
             if helper:
                 require(re.fullmatch(r"(?:lib(?:c|m|mvec|pthread|dl|rt|stdc\+\+|gcc_s|z)\.so(?:\.[0-9]+)*|ld-linux[^/]*)", dependency),
                         f"Unexpected helper dependency in {binary}: {dependency}")
-            elif appimage_root is not None:
-                # libmvec is glibc's vector math library and stays with the host libc.
-                baseline = re.fullmatch(r"(?:lib(?:c|m|mvec|pthread|dl|rt|stdc\+\+|gcc_s|resolv|util)\.so(?:\.[0-9]+)*|ld-linux[^/]*)", dependency)
-                require(baseline or any(appimage_root.rglob(dependency)),
-                        f"AppImage is missing a direct application dependency: {dependency}")
+        # GUI/desktop dependencies come from the Linux host.
+        linked = run("ldd", str(binary))
+        require("not found" not in linked, f"Unresolved dependency in {binary}: {linked}")
         require(not re.search(r"(?:RPATH|RUNPATH).*\[.*(?:vcpkg|/home/runner|/Users/runner)", metadata),
                 f"Build-machine search path in {binary}")
 
@@ -75,7 +73,7 @@ def main():
     applications = [p for p in root.rglob("*")
                     if p.is_file() and p.name.lower() == f"heic-nope{suffix}"]
     require(len(applications) == 1, f"Expected one application executable, found {applications}")
-    inspect(applications[0], appimage_root=root if root.name == "squashfs-root" else None)
+    inspect(applications[0])
     if sys.platform == "darwin":
         run("codesign", "--verify", "--deep", "--strict", str(root))
     print("Package resources and native dependencies verified.")

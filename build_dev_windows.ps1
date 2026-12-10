@@ -32,7 +32,7 @@ Invoke-Checked "$env:VCPKG_ROOT\vcpkg.exe" @(
 )
 
 $toolDirectory = "$env:VCPKG_ROOT\installed\x64-windows-static-release\tools\ffmpeg"
-$resourceDirectory = "$PSScriptRoot\src-tauri\bin"
+$resourceDirectory = "$PSScriptRoot\bin"
 New-Item -ItemType Directory -Force -Path $resourceDirectory | Out-Null
 foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe')) {
     $source = Join-Path $toolDirectory $tool
@@ -46,8 +46,10 @@ if (-not (Test-Path "$env:VCPKG_ROOT\installed\x64-windows-static-release\lib\he
     throw 'Required static libheif library is missing'
 }
 
+$target = 'x86_64-pc-windows-msvc'
 if ($Command -eq 'build') {
-    Invoke-Checked 'npm.cmd' @('run', 'tauri', 'build', '--', '--', '--locked')
+    Invoke-Checked 'cargo' @('build', '--release', '--locked', '--target', $target)
+    Invoke-Checked 'python' @('scripts/package.py', $target)
 } else {
-    Invoke-Checked 'npm.cmd' @('run', 'tauri', 'dev')
+    Invoke-Checked 'cargo' @('run', '--locked', '--target', $target)
 }

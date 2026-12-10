@@ -1,1 +1,0 @@
-export type ConversionStatus = "idle" | "started" | "completed" | "error"
