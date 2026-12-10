@@ -330,6 +330,8 @@ impl eframe::App for ConverterApp {
         while let Ok(message) = self.receiver.try_recv() {
             self.queue.apply(message);
         }
+        let window_rect = ui.max_rect();
+        title_bar(ui, &self.icon);
         let editable = self.queue.activity == Activity::Ready && !self.settings_open;
         let populated = !self.queue.rows.is_empty();
         if populated {
@@ -432,6 +434,9 @@ impl eframe::App for ConverterApp {
         if self.settings_open {
             self.settings_window(&ctx);
         }
+        if !cfg!(target_os = "macos") {
+            resize_window(&ctx, window_rect);
+        }
     }
 }
 
@@ -441,6 +446,126 @@ const CANVAS: Color32 = Color32::from_rgb(25, 27, 30);
 const SURFACE: Color32 = Color32::from_rgb(36, 39, 43);
 const MUTED: Color32 = Color32::from_rgb(174, 181, 190);
 const PEACH: Color32 = Color32::from_rgb(255, 164, 125);
+
+const RESIZE_EDGE: f32 = 6.0;
+
+fn title_bar(ui: &mut egui::Ui, icon: &egui::TextureHandle) {
+    egui::Panel::top("window-title")
+        .frame(egui::Frame::NONE.fill(Color32::from_rgb(31, 33, 37)))
+        .show(ui, |ui| {
+            let (bar, _) = ui
+                .allocate_exact_size(egui::vec2(ui.available_width(), 42.0), egui::Sense::hover());
+            let center_y = bar.center().y;
+            let icon_rect = egui::Rect::from_center_size(
+                egui::pos2(bar.left() + 24.0, center_y),
+                egui::Vec2::splat(22.0),
+            );
+            ui.painter().image(
+                icon.id(),
+                icon_rect,
+                egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
+            ui.painter().text(
+                egui::pos2(icon_rect.right() + 9.0, center_y),
+                egui::Align2::LEFT_CENTER,
+                "HEIC Nope",
+                egui::FontId::proportional(15.0),
+                ui.visuals().strong_text_color(),
+            );
+
+            let close_rect = egui::Rect::from_center_size(
+                egui::pos2(bar.right() - 34.0, center_y),
+                egui::vec2(50.0, 28.0),
+            );
+            let close = ui
+                .interact(
+                    close_rect,
+                    ui.scope_id().with("close-window"),
+                    egui::Sense::click(),
+                )
+                .on_hover_text("Close");
+            close.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close"));
+            let visuals = ui.style().interact(&close);
+            let fill = if close.hovered() || close.is_pointer_button_down_on() {
+                Color32::from_rgb(194, 48, 56)
+            } else {
+                visuals.weak_bg_fill
+            };
+            ui.painter().rect(
+                close_rect,
+                5,
+                fill,
+                visuals.bg_stroke,
+                egui::StrokeKind::Inside,
+            );
+            let cross = egui::Rect::from_center_size(close_rect.center(), egui::Vec2::splat(10.0));
+            let stroke = egui::Stroke::new(1.7, Color32::WHITE);
+            ui.painter()
+                .line_segment([cross.left_top(), cross.right_bottom()], stroke);
+            ui.painter()
+                .line_segment([cross.right_top(), cross.left_bottom()], stroke);
+            if close.clicked() {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            let drag_rect = egui::Rect::from_min_max(
+                bar.min + egui::Vec2::splat(RESIZE_EDGE),
+                egui::pos2(close_rect.left(), bar.bottom()),
+            );
+            let drag = ui.interact(
+                drag_rect,
+                ui.scope_id().with("drag-window"),
+                egui::Sense::drag(),
+            );
+            if drag.is_pointer_button_down_on()
+                && ui.input(|i| {
+                    i.pointer.primary_pressed()
+                        && i.pointer
+                            .press_origin()
+                            .is_some_and(|p| drag_rect.contains(p))
+                })
+            {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+            }
+        });
+}
+
+fn resize_window(ctx: &egui::Context, window: egui::Rect) {
+    use egui::{CursorIcon as Cursor, ResizeDirection as Dir};
+    let Some(pos) = ctx.input(|i| i.pointer.hover_pos()) else {
+        return;
+    };
+    if !window.contains(pos) {
+        return;
+    }
+    let edge = |value: f32, min: f32, max: f32| {
+        if value < min + RESIZE_EDGE {
+            -1
+        } else if value > max - RESIZE_EDGE {
+            1
+        } else {
+            0
+        }
+    };
+    let (direction, cursor) = match (
+        edge(pos.x, window.left(), window.right()),
+        edge(pos.y, window.top(), window.bottom()),
+    ) {
+        (-1, -1) => (Dir::NorthWest, Cursor::ResizeNwSe),
+        (1, -1) => (Dir::NorthEast, Cursor::ResizeNeSw),
+        (-1, 1) => (Dir::SouthWest, Cursor::ResizeNeSw),
+        (1, 1) => (Dir::SouthEast, Cursor::ResizeNwSe),
+        (-1, 0) => (Dir::West, Cursor::ResizeHorizontal),
+        (1, 0) => (Dir::East, Cursor::ResizeHorizontal),
+        (0, -1) => (Dir::North, Cursor::ResizeVertical),
+        (0, 1) => (Dir::South, Cursor::ResizeVertical),
+        _ => return,
+    };
+    ctx.set_cursor_icon(cursor);
+    if ctx.input(|i| i.pointer.primary_pressed()) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::BeginResize(direction));
+    }
+}
 
 fn band() -> egui::Frame {
     egui::Frame::NONE
@@ -644,6 +769,68 @@ mod tests {
         );
         rows[0].video_position = 30.0;
         assert_eq!(eta_label(&rows, elapsed).as_deref(), Some("ETA 36s"));
+    }
+
+    #[test]
+    fn window_frame_dispatches_pointer_actions() {
+        use eframe::App;
+        use egui::{Event, ResizeDirection as Dir, ViewportCommand as Cmd};
+        let ctx = egui::Context::default();
+        let mut app = ConverterApp::new(&eframe::CreationContext::_new_kittest(ctx.clone()));
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut render = |events| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(800.0, 600.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| app.ui(ui, &mut frame),
+            );
+            output.textures_delta.clear();
+            output
+                .viewport_output
+                .remove(&egui::ViewportId::ROOT)
+                .unwrap()
+                .commands
+        };
+        let mut click = |x, y| {
+            let pos = egui::pos2(x, y);
+            render(vec![Event::PointerMoved(pos)]);
+            let mut commands = Vec::new();
+            for pressed in [true, false] {
+                commands.extend(render(vec![Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                }]));
+            }
+            commands
+                .into_iter()
+                .filter(|cmd| matches!(cmd, Cmd::Close | Cmd::StartDrag | Cmd::BeginResize(_)))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(click(120.0, 18.0), [Cmd::StartDrag]);
+        assert_eq!(click(766.0, 21.0), [Cmd::Close]);
+        assert!(click(150.0, 200.0).is_empty());
+        if !cfg!(target_os = "macos") {
+            for (x, y, dir) in [
+                (2., 2., Dir::NorthWest),
+                (400., 2., Dir::North),
+                (798., 2., Dir::NorthEast),
+                (2., 300., Dir::West),
+                (798., 300., Dir::East),
+                (2., 598., Dir::SouthWest),
+                (400., 598., Dir::South),
+                (798., 598., Dir::SouthEast),
+            ] {
+                assert_eq!(click(x, y), [Cmd::BeginResize(dir)]);
+            }
+        }
     }
 
     #[test]

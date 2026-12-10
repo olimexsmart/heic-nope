@@ -9,6 +9,14 @@ fn main() -> eframe::Result {
     let (width, height) = icon.dimensions();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
+            // AppKit supplies edge resizing for a transparent full-size title bar.
+            .with_decorations(cfg!(target_os = "macos"))
+            .with_fullsize_content_view(true)
+            .with_titlebar_shown(false)
+            .with_title_shown(false)
+            .with_titlebar_buttons_shown(false)
+            .with_minimize_button(false)
+            .with_maximize_button(false)
             .with_inner_size([800.0, 600.0])
             .with_min_inner_size([650.0, 400.0])
             .with_icon(eframe::egui::IconData {
