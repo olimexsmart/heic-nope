@@ -1,6 +1,6 @@
 [package]
 name = "HEIC-Nope"
-version = "1.2.1"
+version = "2.0.0"
 description = "Offline HEIC/HEIF to JPEG and MOV to MP4 converter"
 authors = ["Luca Olivieri"]
 edition = "2021"

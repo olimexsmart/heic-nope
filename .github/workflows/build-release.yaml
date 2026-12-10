@@ -71,9 +71,9 @@ jobs:
         shell: pwsh
         run: |
           ./build_dev_windows.ps1 build
-          cargo test --locked --all-targets
+          cargo test --locked --all-targets --target '${{ matrix.target }}'
           if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
-          cargo clippy --all-targets --locked -- -D warnings
+          cargo clippy --all-targets --locked --target '${{ matrix.target }}' -- -D warnings
           if ($LASTEXITCODE -ne 0) { throw 'Clippy failed' }
       - name: Build Unix archive and run checks
         if: runner.os != 'Windows'
@@ -130,11 +130,15 @@ jobs:
 
   create-release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [validate-release, build]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - uses: actions/download-artifact@v7
         with:
           path: dist
@@ -143,10 +147,13 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import tomllib
+          version = tomllib.loads(Path('Cargo.toml').read_text())['package']['version']
           targets = ['x86_64-pc-windows-msvc.zip', 'x86_64-unknown-linux-gnu.tar.gz', 'aarch64-apple-darwin.zip', 'x86_64-apple-darwin.zip']
-          for target in targets:
-              assets = list(Path('dist').glob(f'HEIC-Nope_*_{target}'))
-              assert len(assets) == 1 and assets[0].stat().st_size > 0, assets
+          expected = {f'HEIC-Nope_{version}_{target}' for target in targets}
+          assets = list(Path('dist').iterdir())
+          assert {asset.name for asset in assets} == expected, assets
+          assert all(asset.is_file() and asset.stat().st_size > 0 for asset in assets), assets
           PY
       - uses: softprops/action-gh-release@v3
         with:
