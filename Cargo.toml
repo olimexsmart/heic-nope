@@ -16,11 +16,11 @@ path = "src/main.rs"
 winresource = "0.1"
 
 [dependencies]
-eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "accesskit", "x11", "wayland"] }
-egui_extras = { version = "0.37", default-features = false }
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "accesskit", "x11", "wayland"] }
+egui_extras = { version = "0.38", default-features = false }
 rfd = "0.18"
 serde_json = "1"
-libheif-rs = "2.7.0"
+libheif-rs = "3.0.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 num_cpus = "1.17.0"
 
