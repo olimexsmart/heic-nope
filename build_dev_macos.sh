@@ -20,6 +20,8 @@ fi
 
 # Set environment variables
 export VCPKG_ROOT="$PWD/vcpkg"
+# Match the native dependencies built on the macOS 15 release runners.
+export MACOSX_DEPLOYMENT_TARGET=15.0
 
 # Set triplet based on target architecture
 if [ "$TARGET" = "aarch64-apple-darwin" ]; then

@@ -40,7 +40,7 @@ jobs:
             target: x86_64-unknown-linux-gnu
           - os: macos-15-intel
             target: x86_64-apple-darwin
-          - os: macos-15
+          - os: macos-26
             target: aarch64-apple-darwin
     runs-on: ${{ matrix.os }}
     steps:
@@ -83,6 +83,8 @@ jobs:
           export VCPKG_ROOT="$PWD/vcpkg"
           export SYSTEM_DEPS_LIBHEIF_LINK=static
           if [ "$RUNNER_OS" = macOS ]; then
+            # Keep subsequent Cargo tests/clippy on the same minimum as the build.
+            export MACOSX_DEPLOYMENT_TARGET=15.0
             bash build_dev_macos.sh build '${{ matrix.target }}'
             if [ '${{ matrix.target }}' = aarch64-apple-darwin ]; then
               export VCPKGRS_TRIPLET=arm64-osx-release

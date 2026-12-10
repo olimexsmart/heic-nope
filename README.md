@@ -34,7 +34,7 @@ bash build_dev_linux.sh dev
 bash build_dev_linux.sh build
 ```
 
-On macOS, install Xcode command-line tools and `brew install nasm pkg-config`:
+On macOS 15 or newer, install Xcode command-line tools and `brew install nasm pkg-config`:
 
 ```bash
 bash build_dev_macos.sh dev
@@ -47,6 +47,8 @@ Once native dependencies are configured, standard `cargo check --all-targets`,
 `cargo test --locked`, `cargo clippy --all-targets --locked -- -D warnings`, and
 `cargo fmt --all -- --check` apply. Use the same vcpkg and static-linking environment
 as the platform script; Windows also needs `RUSTFLAGS="-C target-feature=+crt-static"`.
+On macOS, also set `MACOSX_DEPLOYMENT_TARGET=15.0`. The Cargo configuration enables
+Clang's default runtime libraries for Intel builds, which libheif's CPU detection needs.
 
 ## Portable releases
 
